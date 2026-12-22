@@ -188,6 +188,17 @@ flowchart TB
 - **Sin internet:** los registros se crean con UUID en el dispositivo y se envían con reintento seguro, sin duplicar.
 - **Excel:** el texto que empiece con `=`, `+`, `-` o `@` se exporta como texto. Los archivos importados se validan por tipo, tamaño y contenido.
 
+### Modalidad inicial: uso interno
+
+Por ahora el sistema lo usa una sola empresa, instalado con Docker Compose en un equipo de la oficina y accesible desde su red local.
+
+- **Se conserva:** `empresa_id`, RLS, roles y auditoría. Agregarlos después obligaría a rehacer la base de datos.
+- **Se posterga:** planes, cobro, registro público de empresas y acceso de clientes externos. La cotización se entrega en PDF o Excel.
+- **HTTPS también en la red local:** el navegador lo exige para instalar la web y trabajar sin internet en el celular. Se usará un certificado propio instalado en cada equipo, o un dominio con certificado gratuito.
+- **Visitas:** el inspector descarga sus visitas en la oficina, trabaja sin conexión y sincroniza al volver. Para sincronizar desde la calle se puede añadir una VPN.
+- **Respaldos:** copia diaria automática y otra fuera del equipo, en disco externo o nube, con prueba de restauración.
+- **Almacenamiento y Redis:** servicio local compatible con S3 y Valkey, ambos sin costo de licencia.
+
 ```text
 apps/
   web/                Angular
@@ -294,4 +305,4 @@ Los totales usan 10 % de gastos generales, 8 % de utilidad y 18 % de IGV. Los pr
 1. **Cotizar desde la visita:** base segura, catálogo, visitas, cotización, versiones, Excel y PDF. Primera versión para probar con usuarios reales.
 2. **Ingeniería y análisis:** metrado de gabinete, importación, proveedores, comparaciones y dashboard completo.
 3. **Control de obra y app móvil:** cronograma, parte diario, almacén, restricciones, adicionales y valorizaciones.
-4. **Comercialización:** planes, cobro, revisión de seguridad, restauración de respaldos y despliegue.
+4. **Comercialización (en espera mientras el uso sea interno):** planes, cobro, revisión de seguridad, restauración de respaldos y despliegue.
