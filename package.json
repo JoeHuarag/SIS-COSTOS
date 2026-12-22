@@ -1,0 +1,19 @@
+{
+  "name": "construct-cost",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.3"
+  },
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm test --workspaces --if-present"
+  },
+  "overrides": {
+    "mysql2": "3.27.0",
+    "effect": "3.22.6"
+  }
+}

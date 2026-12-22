@@ -1,0 +1,98 @@
+@use '@angular/material' as mat;
+
+html {
+  color-scheme: light;
+  --cc-fondo: #f1f5f9;
+  --cc-panel: #ffffff;
+  --cc-texto: #12232e;
+  --cc-tenue: #526571;
+  --cc-linea: #d8e0e6;
+  --cc-acento: #115c63;
+  --cc-activo: #15703f;
+  --cc-inactivo: #b3261e;
+
+  @include mat.theme(
+    (
+      color: (primary: mat.$cyan-palette, tertiary: mat.$blue-palette, theme-type: color-scheme),
+      typography: 'Inter Variable',
+      density: -2,
+    )
+  );
+  @include mat.theme-overrides(
+    (
+      primary: light-dark(#115c63, #6fd0d6),
+      on-primary: light-dark(#ffffff, #00363b),
+      surface: var(--cc-panel),
+      surface-container: var(--cc-panel),
+      surface-container-high: var(--cc-panel),
+      on-surface: var(--cc-texto),
+      on-surface-variant: var(--cc-tenue),
+      outline-variant: var(--cc-linea),
+      corner-extra-large: 12px,
+      corner-full: 8px,
+    )
+  );
+}
+
+html.oscuro {
+  color-scheme: dark;
+  --cc-fondo: #0d1a22;
+  --cc-panel: #142631;
+  --cc-texto: #e6eef2;
+  --cc-tenue: #9db0bc;
+  --cc-linea: #29404e;
+  --cc-acento: #6fd0d6;
+  --cc-activo: #6fd69a;
+  --cc-inactivo: #ff9c92;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--cc-fondo);
+  color: var(--cc-texto);
+  font: 14px/1.5 'Inter Variable', system-ui, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--cc-acento);
+  outline-offset: 2px;
+}
+
+.panel {
+  background: var(--cc-panel);
+  border: 1px solid var(--cc-linea);
+  border-radius: 10px;
+}
+
+.tabla {
+  width: 100%;
+  border-collapse: collapse;
+
+  th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--cc-panel);
+    color: var(--cc-tenue);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+  }
+  th,
+  td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--cc-linea);
+  }
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  tbody tr:hover {
+    background: color-mix(in srgb, var(--cc-acento) 5%, transparent);
+  }
+}
+
+mat-form-field {
+  width: 100%;
+}

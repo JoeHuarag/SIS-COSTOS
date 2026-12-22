@@ -1,0 +1,131 @@
+name: construct-cost
+
+x-reinicio: &reinicio
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+services:
+  postgres:
+    <<: *reinicio
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: ${BD_CLAVE_POSTGRES:?Ejecute primero iniciar.ps1}
+      BD_CLAVE_PROPIETARIO: ${BD_CLAVE_PROPIETARIO:?}
+      BD_CLAVE_APP: ${BD_CLAVE_APP:?}
+      BD_CLAVE_KEYCLOAK: ${BD_CLAVE_KEYCLOAK:?}
+    volumes:
+      - datos-postgres:/var/lib/postgresql
+      - ./infra/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Por TCP: durante la preparación inicial solo escucha por socket.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, construct_app, -d, construct]
+      interval: 5s
+      retries: 20
+    networks: [interna]
+
+  valkey:
+    <<: *reinicio
+    image: valkey/valkey:9-alpine
+    # La clave llega por variable y no queda en la lista de procesos del equipo.
+    command: [sh, -c, 'printf "requirepass %s\nsave \"\"\nmaxmemory 128mb\nmaxmemory-policy volatile-ttl\n" "$$VALKEY_CLAVE" | valkey-server -']
+    environment:
+      VALKEY_CLAVE: ${VALKEY_CLAVE:?}
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$VALKEY_CLAVE" valkey-cli ping | grep -q PONG']
+      interval: 5s
+      retries: 10
+    networks: [interna]
+
+  keycloak:
+    <<: *reinicio
+    image: keycloak/keycloak:26.8.4
+    command: [start, --import-realm]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${BD_CLAVE_KEYCLOAK:?}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_CLAVE:?}
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_HOSTNAME: ${URL_PUBLICA:?}/auth
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_CACHE: local
+      # Los usa la importación del realm.
+      URL_PUBLICA: ${URL_PUBLICA:?}
+      KC_CLIENTE_WEB_SECRETO: ${KC_CLIENTE_WEB_SECRETO:?}
+      KC_CLIENTE_ADMIN_SECRETO: ${KC_CLIENTE_ADMIN_SECRETO:?}
+    volumes:
+      - ./infra/keycloak/importar:/opt/keycloak/data/import:ro
+      - ./infra/keycloak/temas/construct:/opt/keycloak/themes/construct:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, bash, -c, 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf "GET /auth/health/ready HTTP/1.0\r\n\r\n" >&3 && head -n1 <&3 | grep -q " 200"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    networks: [interna]
+
+  instalador:
+    build: { context: ., dockerfile: apps/api/Dockerfile, target: instalador }
+    environment:
+      DATABASE_URL_PROPIETARIO: postgresql://construct_propietario:${BD_CLAVE_PROPIETARIO:?}@postgres:5432/construct
+      KEYCLOAK_URL_INTERNA: http://keycloak:8080/auth
+      KC_CLIENTE_ADMIN_SECRETO: ${KC_CLIENTE_ADMIN_SECRETO:?}
+      EMPRESA_RAZON_SOCIAL: ${EMPRESA_RAZON_SOCIAL:?}
+      ADMIN_CORREO: ${ADMIN_CORREO:?}
+      ADMIN_NOMBRES: ${ADMIN_NOMBRES:?}
+      ADMIN_APELLIDOS: ${ADMIN_APELLIDOS:?}
+      ADMIN_CLAVE_TEMPORAL: ${ADMIN_CLAVE_TEMPORAL:?}
+    depends_on:
+      postgres: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    networks: [interna]
+
+  api:
+    <<: *reinicio
+    build: { context: ., dockerfile: apps/api/Dockerfile, target: produccion }
+    environment:
+      URL_PUBLICA: ${URL_PUBLICA:?}
+      DATABASE_URL: postgresql://construct_app:${BD_CLAVE_APP:?}@postgres:5432/construct
+      VALKEY_URL: redis://:${VALKEY_CLAVE:?}@valkey:6379
+      KEYCLOAK_URL_INTERNA: http://keycloak:8080/auth
+      KC_CLIENTE_WEB_SECRETO: ${KC_CLIENTE_WEB_SECRETO:?}
+      KC_CLIENTE_ADMIN_SECRETO: ${KC_CLIENTE_ADMIN_SECRETO:?}
+      API_DOCUMENTACION: ${API_DOCUMENTACION:-0}
+    depends_on:
+      instalador: { condition: service_completed_successfully }
+      valkey: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/v1/salud').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      retries: 20
+    networks: [interna]
+
+  web:
+    <<: *reinicio
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    ports:
+      # Solo esta PC. La red de la oficina se habilita junto con HTTPS.
+      - "127.0.0.1:${PUERTO:-8080}:80"
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1/"]
+      interval: 5s
+      retries: 10
+    networks: [interna, publica]
+
+networks:
+  # Sin salida a internet: base de datos y API no quedan expuestas.
+  interna: { internal: true }
+  publica:
+
+volumes:
+  datos-postgres:

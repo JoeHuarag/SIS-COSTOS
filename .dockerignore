@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/.angular
+**/generado
+.git
+.env
+.env.*
+*.xlsx
+docs

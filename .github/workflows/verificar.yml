@@ -1,0 +1,36 @@
+name: Verificar
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  unidades:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm audit --audit-level=high
+  integracion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Configurar con el mismo script de instalación
+        shell: pwsh
+        run: ./iniciar.ps1 -SoloConfigurar -Empresa 'Empresa de prueba' -Correo admin@prueba.pe -Nombres Ana -Apellidos Prueba
+      - run: docker compose up -d --build --wait
+      - run: npm run test:integracion --workspace apps/api
+      - if: failure()
+        run: docker compose ps -a; docker compose logs --tail 80

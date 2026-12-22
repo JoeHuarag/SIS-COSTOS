@@ -1,0 +1,13 @@
+.login-pf body, body#keycloak-bg {
+  background: #163549 !important;
+}
+.pf-v5-c-login__main {
+  border-top-color: #115c63 !important;
+  border-radius: 10px;
+}
+.pf-v5-c-button.pf-m-primary {
+  --pf-v5-c-button--m-primary--BackgroundColor: #115c63;
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: #0d484e;
+  --pf-v5-c-button--m-primary--focus--BackgroundColor: #0d484e;
+  --pf-v5-c-button--m-primary--active--BackgroundColor: #0d484e;
+}

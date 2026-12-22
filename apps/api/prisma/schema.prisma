@@ -1,0 +1,104 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generado/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Empresa {
+  id                 String      @id @db.Uuid
+  razonSocial        String      @map("razon_social") @db.VarChar(200)
+  ruc                String?     @unique @db.Char(11)
+  direccion          String?     @db.VarChar(300)
+  representanteLegal String?     @map("representante_legal") @db.VarChar(200)
+  telefono           String?     @db.VarChar(30)
+  correo             String?     @db.VarChar(200)
+  moneda             String      @default("PEN") @db.Char(3)
+  igv                Decimal     @default(18) @db.Decimal(5, 2)
+  gastosGenerales    Decimal     @default(10) @map("gastos_generales") @db.Decimal(5, 2)
+  utilidad           Decimal     @default(8) @db.Decimal(5, 2)
+  version            Int         @default(1)
+  creadoEn           DateTime    @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn      DateTime    @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  membresias         Membresia[]
+  roles              Rol[]
+  auditorias         Auditoria[]
+
+  @@map("empresa")
+}
+
+/// Persona que inicia sesión. La contraseña vive solo en Keycloak.
+model Usuario {
+  id            String      @id @db.Uuid
+  keycloakId    String      @unique @map("keycloak_id") @db.Uuid
+  correo        String      @unique @db.VarChar(200)
+  nombres       String      @db.VarChar(100)
+  apellidos     String      @db.VarChar(100)
+  /// Las sesiones iniciadas antes de este momento dejan de ser válidas.
+  sesionesDesde DateTime    @default(now()) @map("sesiones_desde") @db.Timestamptz(3)
+  creadoEn      DateTime    @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime    @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  membresias    Membresia[]
+
+  @@map("usuario")
+}
+
+model Rol {
+  id            String      @id @db.Uuid
+  empresaId     String      @map("empresa_id") @db.Uuid
+  codigo        String?     @db.VarChar(40)
+  nombre        String      @db.VarChar(80)
+  descripcion   String?     @db.VarChar(300)
+  permisos      String[]    @default([])
+  version       Int         @default(1)
+  creadoEn      DateTime    @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime    @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  empresa       Empresa     @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  membresias    Membresia[]
+
+  @@unique([id, empresaId])
+  @@unique([empresaId, nombre])
+  @@unique([empresaId, codigo])
+  @@map("rol")
+}
+
+model Membresia {
+  id            String   @id @db.Uuid
+  empresaId     String   @map("empresa_id") @db.Uuid
+  usuarioId     String   @map("usuario_id") @db.Uuid
+  rolId         String   @map("rol_id") @db.Uuid
+  activo        Boolean  @default(true)
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  empresa       Empresa  @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  usuario       Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  /// La clave compuesta impide asignar un rol de otra empresa.
+  rol           Rol      @relation(fields: [rolId, empresaId], references: [id, empresaId], onDelete: Restrict)
+
+  @@unique([empresaId, usuarioId])
+  @@index([usuarioId])
+  @@index([rolId])
+  @@map("membresia")
+}
+
+/// Solo admite inserciones: el usuario de la API no puede modificar ni borrar.
+model Auditoria {
+  id        BigInt   @id @default(autoincrement())
+  empresaId String   @map("empresa_id") @db.Uuid
+  usuarioId String?  @map("usuario_id") @db.Uuid
+  usuario   String   @db.VarChar(200)
+  accion    String   @db.VarChar(60)
+  entidad   String   @db.VarChar(60)
+  entidadId String?  @map("entidad_id") @db.VarChar(60)
+  anterior  Json?
+  nuevo     Json?
+  ip        String?  @db.VarChar(45)
+  creadoEn  DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  empresa   Empresa  @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+
+  @@index([empresaId, id(sort: Desc)])
+  @@map("auditoria")
+}

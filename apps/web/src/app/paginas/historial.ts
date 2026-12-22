@@ -1,0 +1,103 @@
+import { DatePipe } from '@angular/common';
+import { Component, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { Api, type RegistroHistorial } from '../nucleo/api';
+import { describirCambios } from '../nucleo/cambios';
+
+const ACCIONES: Record<string, string> = {
+  'empresa.editar': 'Editó la empresa',
+  'usuario.crear': 'Creó un usuario',
+  'usuario.editar': 'Editó un usuario',
+  'usuario.restablecer-clave': 'Restableció una clave',
+  'rol.crear': 'Creó un rol',
+  'rol.editar': 'Editó un rol',
+  'rol.eliminar': 'Eliminó un rol',
+};
+
+@Component({
+  selector: 'cc-historial',
+  imports: [DatePipe, MatButtonModule],
+  template: `
+    <h1 class="text-2xl font-semibold tracking-tight">Historial de cambios</h1>
+    <div class="panel mt-6 overflow-x-auto">
+      <table class="tabla">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Usuario</th>
+            <th>Acción</th>
+            <th>Cambios</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of filas(); track r.id) {
+            <tr class="align-top">
+              <td class="whitespace-nowrap">{{ r.creadoEn | date: 'dd/MM/yyyy HH:mm' }}</td>
+              <td>{{ r.usuario }}</td>
+              <td>{{ r.accion }}</td>
+              <td>
+                @for (c of r.cambios; track c.campo) {
+                  <div>
+                    <span class="text-tenue">{{ c.campo }}:</span>
+                    @if (c.antes !== null) {
+                      <del class="mx-1 text-tenue">{{ c.antes }}</del>
+                    }
+                    @if (c.despues !== null) {
+                      <ins class="ml-1 no-underline">{{ c.despues }}</ins>
+                    }
+                  </div>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="4" class="text-tenue">{{ cargando() ? 'Cargando…' : 'Aún no hay cambios.' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (hayMas()) {
+      <button mat-stroked-button class="mt-4" [disabled]="cargando()" (click)="cargar()">
+        Ver anteriores
+      </button>
+    }
+  `,
+})
+export class Historial {
+  private readonly api = inject(Api);
+  protected readonly cargando = signal(false);
+  protected readonly hayMas = signal(false);
+  protected readonly filas = signal<
+    (Omit<RegistroHistorial, 'anterior' | 'nuevo'> & {
+      cambios: ReturnType<typeof describirCambios>;
+    })[]
+  >([]);
+
+  constructor() {
+    void this.cargar();
+  }
+
+  protected async cargar() {
+    this.cargando.set(true);
+    try {
+      const ultimo = this.filas().at(-1)?.id;
+      const r = await this.api.leer<{ registros: RegistroHistorial[]; hayMas: boolean }>(
+        `auditoria${ultimo ? `?antesDe=${ultimo}` : ''}`,
+      );
+      this.hayMas.set(r.hayMas);
+      this.filas.update((f) => [
+        ...f,
+        ...r.registros.map(({ anterior, nuevo, ...x }) => ({
+          ...x,
+          accion: ACCIONES[x.accion] ?? x.accion,
+          cambios: describirCambios(anterior, nuevo),
+        })),
+      ]);
+    } catch (e) {
+      this.api.avisarError(e);
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+}

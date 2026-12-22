@@ -1,0 +1,16 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import 'material-icons/iconfont/outlined.css';
+
+@theme inline {
+  --color-petroleo: #163549;
+  --color-tecno: #115c63;
+  --color-fondo: var(--cc-fondo);
+  --color-panel: var(--cc-panel);
+  --color-texto: var(--cc-texto);
+  --color-tenue: var(--cc-tenue);
+  --color-linea: var(--cc-linea);
+  --color-acento: var(--cc-acento);
+  --color-activo: var(--cc-activo);
+  --color-inactivo: var(--cc-inactivo);
+}
