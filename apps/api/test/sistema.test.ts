@@ -281,3 +281,17 @@ describe('aislamiento entre empresas', () => {
     ).toThrow(/permission denied/);
   });
 });
+
+// Al final: agota el límite de ingresos durante unos segundos.
+describe('límite de intentos', () => {
+  it('frena los ingresos masivos sin afectar a quien ya tiene sesión', async () => {
+    const estados = await Promise.all(
+      Array.from({ length: 100 }, async () =>
+        (await fetch(`${BASE}/api/v1/auth/iniciar`, { redirect: 'manual' })).status,
+      ),
+    );
+    expect(estados).toContain(302);
+    expect(estados).toContain(429);
+    expect((await admin.api('GET', 'auth/sesion')).status).toBe(200);
+  });
+});
