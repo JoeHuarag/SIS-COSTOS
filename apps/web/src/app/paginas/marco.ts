@@ -13,6 +13,14 @@ import { Tema } from '../nucleo/tema';
 const MENU = [
   { grupo: '', enlaces: [{ ruta: '/', icono: 'home', nombre: 'Inicio', permiso: null }] },
   {
+    grupo: 'Comercial',
+    enlaces: [
+      { ruta: '/cotizaciones', icono: 'request_quote', nombre: 'Cotizaciones', permiso: 'cotizaciones.ver' },
+      { ruta: '/proyectos', icono: 'apartment', nombre: 'Proyectos', permiso: 'comercial.ver' },
+      { ruta: '/clientes', icono: 'handshake', nombre: 'Clientes', permiso: 'comercial.ver' },
+    ],
+  },
+  {
     grupo: 'Catálogo',
     enlaces: [
       { ruta: '/partidas', icono: 'list_alt', nombre: 'Partidas y APU', permiso: 'catalogo.ver' },

@@ -10,6 +10,7 @@ html {
   --cc-acento: #115c63;
   --cc-activo: #15703f;
   --cc-inactivo: #b3261e;
+  --cc-aviso: #9a5b00;
 
   @include mat.theme(
     (
@@ -44,6 +45,7 @@ html.oscuro {
   --cc-acento: #6fd0d6;
   --cc-activo: #6fd69a;
   --cc-inactivo: #ff9c92;
+  --cc-aviso: #f2b45c;
 }
 
 body {

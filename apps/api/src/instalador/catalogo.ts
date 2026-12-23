@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Tx } from '../comun/bd.js';
 import { ROLES_INICIALES } from '../comun/permisos.js';
-import { INSUMOS, PARTIDAS } from './datos-excel.js';
+import { INSUMOS, METRADOS, PARTIDAS } from './datos-excel.js';
 
 const UNIDADES = [
   ['m²', 'Metro cuadrado'],
@@ -61,7 +61,7 @@ const ESPECIALIDADES = [
 const MANO_OBRA = 'Mano de obra (tarifa única)';
 const FUENTE = 'Excel de referencia';
 
-/** Suma a los roles iniciales los permisos del catálogo, sin quitar ninguno. */
+/** Suma a los roles iniciales los permisos de esos grupos, sin quitar ninguno. */
 export async function sumarPermisos(tx: Tx, grupos: readonly string[]) {
   for (const inicial of ROLES_INICIALES) {
     const rol = await tx.rol.findFirst({ where: { codigo: inicial.codigo } });
@@ -73,6 +73,25 @@ export async function sumarPermisos(tx: Tx, grupos: readonly string[]) {
         where: { id: rol.id },
         data: { permisos: { push: nuevos }, version: { increment: 1 } },
       });
+  }
+}
+
+/** Correlativo dentro de su especialidad. */
+function codigoInicial(i: number): string {
+  const [esp] = PARTIDAS[i]!;
+  const n = PARTIDAS.slice(0, i + 1).filter((p) => p[0] === esp).length;
+  return `${esp}.${String(n).padStart(2, '0')}`;
+}
+
+/** Agrega la estimación por área a las partidas del Excel que la empresa conserva. */
+export async function cargarMetrados(tx: Tx) {
+  for (const [nombre, metodo, cantidadBase, sugerida] of METRADOS) {
+    const i = PARTIDAS.findIndex((p) => p[1] === nombre);
+    // Por código y unidad: la empresa pudo cambiarle el nombre.
+    await tx.partida.updateMany({
+      where: { codigo: codigoInicial(i), unidad: { codigo: PARTIDAS[i]![2] }, metodo: null },
+      data: { metodo, cantidadBase, sugerida },
+    });
   }
 }
 
@@ -129,15 +148,12 @@ export async function cargarCatalogo(tx: Tx, empresaId: string) {
   });
   const recurso = new Map(recursos.map((r) => [r.nombre, r.id]));
 
-  const correlativo = new Map<string, number>();
-  const partidas = PARTIDAS.map(([esp, nombre, u, insumos, horas]) => {
-    const n = (correlativo.get(esp) ?? 0) + 1;
-    correlativo.set(esp, n);
+  const partidas = PARTIDAS.map(([esp, nombre, u, insumos, horas], i) => {
     return {
       id: randomUUID(),
       empresaId,
       especialidadId: especialidad.get(esp)!,
-      codigo: `${esp}.${String(n).padStart(2, '0')}`,
+      codigo: codigoInicial(i),
       nombre,
       unidadId: unidad.get(u)!,
       consumos: [...insumos, [MANO_OBRA, horas] as const],

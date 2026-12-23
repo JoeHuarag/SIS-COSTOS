@@ -1,0 +1,91 @@
+import { MODOS_DESCUENTO, type ModoDescuento } from '@construct-cost/motor-calculo';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Matches,
+  MaxLength,
+  Min,
+  ValidateIf,
+  ValidateNested,
+} from 'class-validator';
+import { EsDecimal, EsPorcentaje, Recortar, VacioANulo } from '../comun/dto.js';
+
+const EsArea = () =>
+  Matches(/^(?!0+(\.0+)?$)\d{1,6}(\.\d{1,2})?$/, {
+    each: true,
+    message: 'Cada piso debe tener un área mayor que cero, con hasta 2 decimales',
+  });
+
+export class CrearCotizacionDto {
+  @IsUUID() proyectoId: string;
+  @VacioANulo() @IsOptional() @IsString() @MaxLength(120) titulo?: string | null;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(60) @EsArea() areas: string[];
+}
+
+export class VersionDto {
+  @IsInt() @Min(1) version: number;
+}
+
+/** Utilidad, tasas y descuento: exige el permiso de márgenes. */
+export class MargenesDto {
+  @EsPorcentaje() contingencia: string;
+  @EsPorcentaje() imprevistos: string;
+  @EsPorcentaje() transporte: string;
+  @EsPorcentaje() gastosGenerales: string;
+  @EsPorcentaje() utilidad: string;
+  @EsPorcentaje() igv: string;
+  @IsIn(MODOS_DESCUENTO) descuentoModo: ModoDescuento;
+  @EsDecimal(12, 2) descuento: string;
+}
+
+export class SeccionDto {
+  @IsUUID() id: string;
+  @IsBoolean() incluida: boolean;
+}
+export class PartidaCotizadaDto {
+  @IsUUID() id: string;
+  @IsBoolean() incluida: boolean;
+  @Recortar() @IsString() @Length(2, 200) nombre: string;
+  /** Nulo: se estima por área. */
+  @ValidateIf((o: PartidaCotizadaDto) => o.metradoManual !== null) @EsDecimal(9, 3)
+  metradoManual: string | null;
+  /** Nulo: se usa el APU. */
+  @ValidateIf((o: PartidaCotizadaDto) => o.precioManual !== null) @EsDecimal(9, 2)
+  precioManual: string | null;
+}
+
+export class GuardarCotizacionDto extends VersionDto {
+  @VacioANulo() @IsOptional() @IsString() @MaxLength(120) titulo?: string | null;
+  @VacioANulo() @IsOptional() @IsString() @MaxLength(2000) notas?: string | null;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(60) @EsArea() areas: string[];
+  @IsOptional() @ValidateNested() @Type(() => MargenesDto) margenes?: MargenesDto;
+  @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => SeccionDto)
+  secciones: SeccionDto[];
+  @IsArray() @ArrayMaxSize(3000) @ValidateNested({ each: true }) @Type(() => PartidaCotizadaDto)
+  partidas: PartidaCotizadaDto[];
+}
+
+/** Una partida del catálogo o una propia de esta cotización. */
+export class AgregarPartidaDto extends VersionDto {
+  @IsOptional() @IsUUID() catalogoId?: string;
+  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoId) @IsUUID() seccionId?: string;
+  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoId) @Recortar() @IsString() @Length(2, 200)
+  nombre?: string;
+  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoId) @Recortar() @IsString() @Length(1, 12)
+  unidad?: string;
+  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoId) @EsDecimal(9, 2) precio?: string;
+  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoId) @EsDecimal(9, 3) metrado?: string;
+}
+
+export class EstadoDto extends VersionDto {
+  @IsIn(['BORRADOR', 'ANULADA']) estado: 'BORRADOR' | 'ANULADA';
+}

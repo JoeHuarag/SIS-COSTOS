@@ -12,5 +12,6 @@
   --color-linea: var(--cc-linea);
   --color-acento: var(--cc-acento);
   --color-activo: var(--cc-activo);
+  --color-aviso: var(--cc-aviso);
   --color-inactivo: var(--cc-inactivo);
 }

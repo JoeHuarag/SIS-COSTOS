@@ -34,6 +34,9 @@ model Empresa {
   especialidades     Especialidad[]
   recursos           Recurso[]
   partidas           Partida[]
+  clientes           Cliente[]
+  proyectos          Proyecto[]
+  cotizaciones       Cotizacion[]
 
   @@map("empresa")
 }
@@ -210,22 +213,27 @@ model PrecioRecurso {
 }
 
 model Partida {
-  id             String       @id @db.Uuid
-  empresaId      String       @map("empresa_id") @db.Uuid
-  especialidadId String       @map("especialidad_id") @db.Uuid
-  codigo         String       @db.VarChar(20)
-  nombre         String       @db.VarChar(200)
-  especificacion String?      @db.VarChar(2000)
-  unidadId       String       @map("unidad_id") @db.Uuid
+  id             String         @id @db.Uuid
+  empresaId      String         @map("empresa_id") @db.Uuid
+  especialidadId String         @map("especialidad_id") @db.Uuid
+  codigo         String         @db.VarChar(20)
+  nombre         String         @db.VarChar(200)
+  especificacion String?        @db.VarChar(2000)
+  unidadId       String         @map("unidad_id") @db.Uuid
   /// Unidades por jornada. Solo lo usan las líneas por cuadrilla.
-  rendimiento    Decimal?     @db.Decimal(14, 4)
-  activo         Boolean      @default(true)
-  version        Int          @default(1)
-  creadoEn       DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
-  actualizadoEn  DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
-  empresa        Empresa      @relation(fields: [empresaId], references: [id], onDelete: Restrict)
-  especialidad   Especialidad @relation(fields: [especialidadId, empresaId], references: [id, empresaId], onDelete: Restrict)
-  unidad         Unidad       @relation(fields: [unidadId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  rendimiento    Decimal?       @db.Decimal(14, 4)
+  /// Estimación por área: cantidad para una vivienda de 2 pisos de 95 m².
+  metodo         MetodoMetrado?
+  cantidadBase   Decimal?       @map("cantidad_base") @db.Decimal(14, 4)
+  /// Entra encendida en las cotizaciones nuevas.
+  sugerida       Boolean        @default(false)
+  activo         Boolean        @default(true)
+  version        Int            @default(1)
+  creadoEn       DateTime       @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn  DateTime       @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  empresa        Empresa        @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  especialidad   Especialidad   @relation(fields: [especialidadId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  unidad         Unidad         @relation(fields: [unidadId, empresaId], references: [id, empresaId], onDelete: Restrict)
   lineas         ApuLinea[]
 
   @@unique([id, empresaId])
@@ -250,4 +258,174 @@ model ApuLinea {
   @@unique([partidaId, recursoId])
   @@index([recursoId])
   @@map("apu_linea")
+}
+
+enum MetodoMetrado {
+  AREA_TOTAL
+  AREA_PLANTA
+  PERIMETRO
+  FACHADA
+  NIVELES
+  FIJO
+
+  @@map("metodo_metrado")
+}
+
+enum TipoDocumento {
+  RUC
+  DNI
+  CE
+
+  @@map("tipo_documento")
+}
+
+model Cliente {
+  id            String         @id @db.Uuid
+  empresaId     String         @map("empresa_id") @db.Uuid
+  nombre        String         @db.VarChar(200)
+  tipoDocumento TipoDocumento? @map("tipo_documento")
+  documento     String?        @db.VarChar(20)
+  contacto      String?        @db.VarChar(120)
+  telefono      String?        @db.VarChar(30)
+  correo        String?        @db.VarChar(254)
+  direccion     String?        @db.VarChar(300)
+  notas         String?        @db.VarChar(1000)
+  activo        Boolean        @default(true)
+  version       Int            @default(1)
+  creadoEn      DateTime       @default(now()) @map("creado_en") @db.Timestamptz(3)
+  empresa       Empresa        @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  proyectos     Proyecto[]
+
+  @@unique([id, empresaId])
+  @@unique([empresaId, tipoDocumento, documento])
+  @@map("cliente")
+}
+
+enum TipoObra {
+  OBRA_NUEVA
+  AMPLIACION
+  REMODELACION
+  ACABADOS
+
+  @@map("tipo_obra")
+}
+
+model Proyecto {
+  id           String       @id @db.Uuid
+  empresaId    String       @map("empresa_id") @db.Uuid
+  clienteId    String       @map("cliente_id") @db.Uuid
+  nombre       String       @db.VarChar(200)
+  tipoObra     TipoObra     @map("tipo_obra")
+  ubicacion    String?      @db.VarChar(300)
+  activo       Boolean      @default(true)
+  version      Int          @default(1)
+  creadoEn     DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  empresa      Empresa      @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  cliente      Cliente      @relation(fields: [clienteId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  cotizaciones Cotizacion[]
+
+  @@unique([id, empresaId])
+  @@index([clienteId])
+  @@map("proyecto")
+}
+
+enum EstadoCotizacion {
+  BORRADOR
+  ANULADA
+
+  @@map("estado_cotizacion")
+}
+
+enum ModoDescuento {
+  PORCENTAJE
+  MONTO
+
+  @@map("modo_descuento")
+}
+
+/// Copia del catálogo tomada al crearla: cambiar el catálogo no la altera.
+model Cotizacion {
+  id              String              @id @db.Uuid
+  empresaId       String              @map("empresa_id") @db.Uuid
+  proyectoId      String              @map("proyecto_id") @db.Uuid
+  anio            Int
+  correlativo     Int
+  titulo          String?             @db.VarChar(120)
+  notas           String?             @db.VarChar(2000)
+  estado          EstadoCotizacion    @default(BORRADOR)
+  moneda          String              @db.Char(3)
+  /// Área techada de cada piso, del primero al último.
+  areas           Decimal[]           @db.Decimal(10, 2)
+  contingencia    Decimal             @default(0) @db.Decimal(5, 2)
+  imprevistos     Decimal             @default(0) @db.Decimal(5, 2)
+  transporte      Decimal             @default(0) @db.Decimal(5, 2)
+  gastosGenerales Decimal             @map("gastos_generales") @db.Decimal(5, 2)
+  utilidad        Decimal             @db.Decimal(5, 2)
+  igv             Decimal             @db.Decimal(5, 2)
+  descuentoModo   ModoDescuento       @default(PORCENTAJE) @map("descuento_modo")
+  descuento       Decimal             @default(0) @db.Decimal(14, 2)
+  /// Resultados calculados por el servidor, para los listados.
+  costoDirecto    Decimal             @map("costo_directo") @db.Decimal(16, 2)
+  total           Decimal             @db.Decimal(16, 2)
+  version         Int                 @default(1)
+  creadoPor       String              @map("creado_por") @db.VarChar(200)
+  creadoEn        DateTime            @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn   DateTime            @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  empresa         Empresa             @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  proyecto        Proyecto            @relation(fields: [proyectoId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  secciones       CotizacionSeccion[]
+  partidas        CotizacionPartida[]
+
+  @@unique([id, empresaId])
+  @@unique([empresaId, anio, correlativo])
+  @@index([proyectoId])
+  @@map("cotizacion")
+}
+
+model CotizacionSeccion {
+  id           String              @id @db.Uuid
+  empresaId    String              @map("empresa_id") @db.Uuid
+  cotizacionId String              @map("cotizacion_id") @db.Uuid
+  padreId      String?             @map("padre_id") @db.Uuid
+  /// Especialidad del catálogo de la que se copió.
+  origenId     String              @map("origen_id") @db.Uuid
+  codigo       String              @db.VarChar(12)
+  nombre       String              @db.VarChar(120)
+  orden        Int
+  incluida     Boolean             @default(true)
+  cotizacion   Cotizacion          @relation(fields: [cotizacionId, empresaId], references: [id, empresaId], onDelete: Cascade)
+  padre        CotizacionSeccion?  @relation("jerarquia", fields: [padreId, cotizacionId], references: [id, cotizacionId], onDelete: Restrict)
+  hijas        CotizacionSeccion[] @relation("jerarquia")
+  partidas     CotizacionPartida[]
+
+  @@unique([id, cotizacionId])
+  @@unique([cotizacionId, origenId])
+  @@map("cotizacion_seccion")
+}
+
+model CotizacionPartida {
+  id             String            @id @db.Uuid
+  empresaId      String            @map("empresa_id") @db.Uuid
+  cotizacionId   String            @map("cotizacion_id") @db.Uuid
+  seccionId      String            @map("seccion_id") @db.Uuid
+  /// Partida del catálogo de la que se copió. Vacío: creada solo aquí.
+  origenId       String?           @map("origen_id") @db.Uuid
+  codigo         String            @db.VarChar(20)
+  nombre         String            @db.VarChar(200)
+  especificacion String?           @db.VarChar(2000)
+  unidad         String            @db.VarChar(12)
+  orden          Int
+  incluida       Boolean
+  metodo         MetodoMetrado?
+  cantidadBase   Decimal?          @map("cantidad_base") @db.Decimal(14, 4)
+  metradoManual  Decimal?          @map("metrado_manual") @db.Decimal(14, 3)
+  precioManual   Decimal?          @map("precio_manual") @db.Decimal(14, 2)
+  /// APU copiado, con sus precios y su jornada.
+  apu            Json?
+  cotizacion     Cotizacion        @relation(fields: [cotizacionId, empresaId], references: [id, empresaId], onDelete: Cascade)
+  seccion        CotizacionSeccion @relation(fields: [seccionId, cotizacionId], references: [id, cotizacionId], onDelete: Restrict)
+
+  @@index([cotizacionId])
+  @@index([seccionId])
+  @@map("cotizacion_partida")
 }

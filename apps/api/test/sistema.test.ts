@@ -276,7 +276,7 @@ describe('catálogo', () => {
     recursos = await admin.json('recursos');
     const e = await admin.api('POST', 'especialidades', { codigo: `T${sufijo % 1e8}`, nombre: 'Prueba' });
     expect(e.status).toBe(201);
-    especialidad = { partidas: 0, ...((await e.json()) as Especialidad) };
+    especialidad = { ...((await e.json()) as Especialidad) };
     unidadId = recursos[0]!.unidadId;
   });
 
@@ -398,10 +398,247 @@ describe('catálogo', () => {
     expect(() => sql('construct_app', 'DELETE FROM precio_recurso')).toThrow(/permission denied/);
     expect(() => sql('construct_app', 'UPDATE precio_recurso SET precio = 0')).toThrow(/permission denied/);
     const ajeno = `SELECT set_config('app.empresa_id', '${OTRA_EMPRESA}', false) \\g /dev/null\n`;
-    for (const t of ['unidad', 'especialidad', 'recurso', 'precio_recurso', 'partida', 'apu_linea']) {
+    for (const t of ['unidad', 'especialidad', 'recurso', 'precio_recurso', 'partida', 'apu_linea', 'cliente', 'proyecto', 'cotizacion', 'cotizacion_seccion', 'cotizacion_partida']) {
       expect(sql('construct_app', `SELECT count(*) FROM ${t}`), t).toBe('0');
       expect(sql('construct_app', `${ajeno} SELECT count(*) FROM ${t}`), t).toBe('0');
     }
+  });
+});
+
+describe('cotizaciones', () => {
+  type Partida = {
+    id: string;
+    seccionId: string;
+    origenId: string | null;
+    codigo: string;
+    nombre: string;
+    incluida: boolean;
+    metradoManual: string | null;
+    precioManual: string | null;
+  };
+  type Cotizacion = {
+    id: string;
+    numero: string;
+    version: number;
+    estado: string;
+    areas: string[];
+    margenes: Record<string, string> | null;
+    secciones: { id: string; codigo: string; padreId: string | null; incluida: boolean }[];
+    partidas: Partida[];
+    calculo: Record<string, string> & {
+      partidas: Record<string, { metrado: string; precioUnitario: string; parcial: string }>;
+      secciones: Record<string, { total: string }>;
+    };
+  };
+  let proyectoId: string;
+  let base: Cotizacion;
+
+  const crear = async (areas: string[]) => {
+    const r = await admin.api('POST', 'cotizaciones', { proyectoId, areas });
+    expect(r.status).toBe(201);
+    return (await r.json()) as Cotizacion;
+  };
+  const cuerpo = (c: Cotizacion, mas: object = {}) => ({
+    version: c.version,
+    areas: c.areas,
+    margenes: c.margenes,
+    secciones: c.secciones.map(({ id, incluida }) => ({ id, incluida })),
+    partidas: c.partidas.map(({ id, incluida, nombre, metradoManual, precioManual }) => ({
+      id,
+      incluida,
+      nombre,
+      metradoManual,
+      precioManual,
+    })),
+    ...mas,
+  });
+  const guardar = async (c: Cotizacion, mas: object = {}) => {
+    const r = await admin.api('PUT', `cotizaciones/${c.id}`, cuerpo(c, mas));
+    expect(r.status, await r.clone().text()).toBe(200);
+    return (await r.json()) as Cotizacion;
+  };
+  const cambiar = (c: Cotizacion, nombre: string, cambio: Partial<Partida>) =>
+    cuerpo({ ...c, partidas: c.partidas.map((p) => (p.nombre === nombre ? { ...p, ...cambio } : p)) }).partidas;
+  const partida = (c: Cotizacion, nombre: string) => c.partidas.find((p) => p.nombre === nombre)!;
+
+  beforeAll(async () => {
+    const cliente = await admin.api('POST', 'clientes', { nombre: `Cliente ${sufijo}` });
+    expect(cliente.status).toBe(201);
+    const p = await admin.api('POST', 'proyectos', {
+      clienteId: ((await cliente.json()) as { id: string }).id,
+      nombre: `Vivienda ${sufijo}`,
+      tipoObra: 'OBRA_NUEVA',
+    });
+    expect(p.status).toBe(201);
+    proyectoId = ((await p.json()) as { id: string }).id;
+    const { version, ...e } = await admin.json<Record<string, string>>('empresa');
+    const { razonSocial, moneda, igv, horasJornada } = e;
+    const r = await admin.api('PUT', 'empresa', {
+      razonSocial,
+      moneda,
+      igv,
+      horasJornada,
+      gastosGenerales: '10',
+      utilidad: '8',
+      version,
+    });
+    expect(r.status).toBe(200);
+    base = await crear(['100', '100', '100']);
+  });
+
+  it('valida el documento del cliente', async () => {
+    const malo = { nombre: 'Uno', tipoDocumento: 'RUC', documento: '20131312954' };
+    expect((await admin.api('POST', 'clientes', malo)).status).toBe(400);
+    expect((await admin.api('POST', 'clientes', { nombre: 'Dos', documento: '12345678' })).status).toBe(400);
+  });
+
+  it('una cotización nueva reproduce el Excel: 3 pisos de 100 m²', () => {
+    expect(base.numero).toMatch(/^COT-\d{4}-\d{4}$/);
+    expect(base.partidas.filter((p) => p.incluida)).toHaveLength(40);
+    expect(base.calculo).toMatchObject({ costoDirecto: '371585.64', total: '517395.84', porM2: '1724.65' });
+  });
+
+  it('guarda metrado y precio manuales, y recalcula en el servidor', async () => {
+    const c = await guardar(base, {
+      partidas: cambiar(base, 'Concreto en zapatas', { metradoManual: '12.5', precioManual: '450' }),
+    });
+    const { id } = partida(c, 'Concreto en zapatas');
+    expect(c.calculo.partidas[id]).toMatchObject({ metrado: '12.500', precioUnitario: '450.00', parcial: '5625.00' });
+    expect(c.calculo.costoDirecto).toBe('377210.64');
+    base = await guardar(c, { partidas: cambiar(c, 'Concreto en zapatas', { metradoManual: null, precioManual: null }) });
+    expect(base.calculo.total).toBe('517395.84');
+  });
+
+  it('apagar Arquitectura apaga sus subespecialidades', async () => {
+    const arquitectura = base.secciones.find((x) => x.codigo === '10')!;
+    const antes = base.calculo.secciones[arquitectura.id]!.total;
+    const c = await guardar(base, {
+      secciones: base.secciones.map(({ id, incluida }) => ({ id, incluida: id === arquitectura.id ? false : incluida })),
+    });
+    expect(Number(c.calculo.costoDirecto)).toBeCloseTo(371585.64 - Number(antes), 2);
+    base = await guardar(c, { secciones: base.secciones.map(({ id }) => ({ id, incluida: true })) });
+  });
+
+  it('cambiar el catálogo no altera la cotización hasta que se pide', async () => {
+    type R = Record<string, unknown> & { id: string; nombre: string; version: number; precio: string };
+    const acero = (await admin.json<R[]>('recursos')).find((r) => r.nombre === 'Acero')!;
+    const { tipo, nombre, unidadId, activo } = acero;
+    const nuevo = String(Number(acero.precio) + 1);
+    const poner = async (precio: string, version: number) =>
+      (await (
+        await admin.api('PUT', `recursos/${acero.id}`, { tipo, nombre, unidadId, activo, simulado: true, precio, version })
+      ).json()) as R;
+    const editado = await poner(nuevo, acero.version);
+
+    expect((await admin.json<Cotizacion>(`cotizaciones/${base.id}`)).calculo.total).toBe('517395.84');
+    const vista = await admin.json<{ antes: string; despues: string; partidas: { nombre: string }[] }>(
+      `cotizaciones/${base.id}/actualizacion`,
+    );
+    expect(vista.antes).toBe('517395.84');
+    const afectadas = vista.partidas.map((p) => p.nombre);
+    expect(afectadas).toContain('Acero de refuerzo');
+    expect(afectadas).not.toContain('Solado');
+
+    const copia = (await (await admin.api('POST', `cotizaciones/${base.id}/duplicar`)).json()) as Cotizacion;
+    expect(copia.calculo.total).toBe('517395.84');
+    const r = await admin.api('POST', `cotizaciones/${copia.id}/actualizacion`, { version: copia.version });
+    expect(((await r.json()) as Cotizacion).calculo.total).toBe(vista.despues);
+    expect((await admin.json<Cotizacion>(`cotizaciones/${base.id}`)).calculo.total).toBe('517395.84');
+    await poner(acero.precio, editado.version);
+    const repuesto = await admin.json<{ partidas: unknown[] }>(`cotizaciones/${base.id}/actualizacion`);
+    expect(repuesto.partidas).toHaveLength(0);
+  });
+
+  it('agrega partidas propias y del catálogo, y quita una', async () => {
+    const seccion = base.secciones.find((x) => x.codigo === '20')!;
+    const propia = { seccionId: seccion.id, nombre: 'Red de gas', unidad: 'gb', precio: '1500.5', metrado: '2' };
+    let r = await admin.api('POST', `cotizaciones/${base.id}/partidas`, { version: base.version, ...propia });
+    expect(r.status).toBe(201);
+    let c = (await r.json()) as Cotizacion;
+    const gas = partida(c, 'Red de gas');
+    expect(gas.codigo).toBe('20.X1');
+    expect(c.calculo.partidas[gas.id]!.parcial).toBe('3001.00');
+
+    const muro = partida(base, 'Muro de ladrillo de soga');
+    r = await admin.api('POST', `cotizaciones/${base.id}/partidas`, { version: c.version, catalogoId: muro.origenId });
+    c = (await r.json()) as Cotizacion;
+    expect(c.partidas.filter((p) => p.origenId === muro.origenId)).toHaveLength(2);
+    for (const p of c.partidas.filter((x) => !base.partidas.some((y) => y.id === x.id))) {
+      r = await admin.api('DELETE', `cotizaciones/${base.id}/partidas/${p.id}?version=${c.version}`);
+      expect(r.status).toBe(200);
+      c = (await r.json()) as Cotizacion;
+    }
+    expect(c.calculo.total).toBe('517395.84');
+    base = c;
+  });
+
+  it('una versión vieja no pisa cambios ajenos', async () => {
+    const estados = await Promise.all(
+      ['1', '2'].map(async (x) => (await admin.api('PUT', `cotizaciones/${base.id}`, cuerpo(base, { titulo: x }))).status),
+    );
+    expect(estados.sort()).toEqual([200, 409]);
+    base = await admin.json(`cotizaciones/${base.id}`);
+  });
+
+  it('numera sin repetir aunque se creen a la vez', async () => {
+    const varias = await Promise.all(Array.from({ length: 5 }, () => crear(['50'])));
+    expect(new Set(varias.map((c) => c.numero)).size).toBe(5);
+  });
+
+  it('rechaza datos imposibles y partidas de otra cotización', async () => {
+    const otra = await crear(['80']);
+    const malos: [object, number][] = [
+      [{ areas: ['0'] }, 400],
+      [{ areas: ['0.00'] }, 400],
+      [{ areas: [] }, 400],
+      [{ margenes: { ...base.margenes, igv: '101' } }, 400],
+      [{ margenes: { ...base.margenes, descuentoModo: 'PORCENTAJE', descuento: '101' } }, 400],
+      [{ margenes: { ...base.margenes, descuentoModo: 'MONTO', descuento: '99999999' } }, 400],
+      [{ partidas: cambiar(base, 'Solado', { metradoManual: '-1' }) }, 400],
+      [{ partidas: cambiar(base, 'Solado', { metradoManual: '1.0001' }) }, 400],
+      [{ partidas: cuerpo(otra).partidas }, 404],
+      [{ secciones: cuerpo(otra).secciones }, 404],
+      [{ total: '1' }, 400],
+    ];
+    for (const [malo, estado] of malos)
+      expect((await admin.api('PUT', `cotizaciones/${base.id}`, cuerpo(base, malo))).status, JSON.stringify(malo).slice(0, 90)).toBe(estado);
+    const { version } = await admin.json<Cotizacion>(`cotizaciones/${base.id}`);
+    expect(version).toBe(base.version);
+  });
+
+  it('una anulada no se edita, pero se puede reactivar', async () => {
+    const c = await crear(['60']);
+    let r = await admin.api('PUT', `cotizaciones/${c.id}/estado`, { estado: 'ANULADA', version: c.version });
+    const anulada = (await r.json()) as Cotizacion;
+    expect(anulada.estado).toBe('ANULADA');
+    expect((await admin.api('PUT', `cotizaciones/${c.id}`, cuerpo(anulada))).status).toBe(409);
+    r = await admin.api('PUT', `cotizaciones/${c.id}/estado`, { estado: 'BORRADOR', version: anulada.version });
+    expect(r.status).toBe(200);
+  });
+
+  it('sin permiso de márgenes solo se ve el costo directo', async () => {
+    const { navegador } = await crearUsuario(rol('supervisor').id, 'supervisor-cot');
+    const c = await navegador.json<Cotizacion>(`cotizaciones/${base.id}`);
+    expect(c.margenes).toBeNull();
+    expect(c.calculo.costoDirecto).toBe('371585.64');
+    for (const k of ['total', 'utilidad', 'gastosGenerales', 'subtotal', 'igv', 'porM2']) expect(c.calculo).not.toHaveProperty(k);
+    expect((await navegador.json<{ total: unknown }[]>('cotizaciones'))[0]!.total).toBeNull();
+    expect((await navegador.api('PUT', `cotizaciones/${base.id}`, cuerpo(c, { margenes: undefined }))).status).toBe(403);
+    const { navegador: inspector } = await crearUsuario(rol('inspector').id, 'inspector-cot');
+    for (const ruta of ['cotizaciones', `cotizaciones/${base.id}`, 'clientes', 'proyectos'])
+      expect((await inspector.api('GET', ruta)).status, ruta).toBe(403);
+  });
+
+  it('quien edita sin permiso de márgenes no puede tocarlos', async () => {
+    const r = await admin.api('POST', 'roles', {
+      nombre: `Metrador ${sufijo}`,
+      permisos: ['catalogo.ver', 'precios.ver', 'comercial.ver', 'cotizaciones.ver', 'cotizaciones.editar'],
+    });
+    const { navegador } = await crearUsuario(((await r.json()) as Rol).id, 'metrador');
+    expect((await navegador.api('PUT', `cotizaciones/${base.id}`, cuerpo(base))).status).toBe(403);
+    const ok = await navegador.api('PUT', `cotizaciones/${base.id}`, cuerpo(base, { margenes: undefined }));
+    expect(ok.status).toBe(200);
+    expect((await admin.json<Cotizacion>(`cotizaciones/${base.id}`)).calculo.total).toBe('517395.84');
   });
 });
 

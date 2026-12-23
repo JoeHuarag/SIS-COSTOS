@@ -58,6 +58,26 @@ Cada insumo del APU se calcula de una de estas formas:
 
 El desperdicio aumenta el consumo. Las horas por jornada se cambian en *Empresa*.
 
+## Cotizaciones
+
+1. En *Cotizaciones*, pulse *Nueva cotización*. Desde ahí también puede crear el proyecto y el cliente.
+2. Indique los pisos y el área. El sistema estima los metrados con las reglas del Excel y enciende las 40 partidas que este cotiza. Las demás se ven con *Mostrar partidas no incluidas*.
+3. Encienda o apague especialidades y partidas. Apagar *Arquitectura* apaga también sus subespecialidades.
+4. Escriba encima del metrado o del precio para reemplazarlos. Queda la marca *manual*: púlsela, o borre la celda, para volver al valor calculado.
+5. Ajuste gastos generales, utilidad, descuento e IGV en *Totales* y pulse *Guardar*.
+
+| Regla | Detalle |
+|---|---|
+| Precios | Se copian del catálogo al crear la cotización. No cambian hasta usar *Actualizar precios del catálogo*, que muestra el efecto antes de aceptar |
+| Descuento | Se resta antes del IGV |
+| Unidades enteras | La estimación redondea hacia arriba puertas, puntos y aparatos |
+| Más de 3 pisos | Avisa que las estructuras deben metrarse según planos |
+| Márgenes | Sin el permiso de márgenes solo se ve el costo directo |
+
+La estimación de cada partida (método, cantidad base y si entra encendida) se cambia en *Partidas y APU*, y rige para las cotizaciones nuevas.
+
+Aún no se puede aprobar, versionar ni exportar una cotización.
+
 ## Actualizar
 
 ```bash

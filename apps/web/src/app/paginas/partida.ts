@@ -1,6 +1,12 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { calcularApu, type ModoLinea, TIPOS_RECURSO } from '@construct-cost/motor-calculo';
+import {
+  calcularApu,
+  METODOS_METRADO,
+  type MetodoMetrado,
+  type ModoLinea,
+  TIPOS_RECURSO,
+} from '@construct-cost/motor-calculo';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -16,6 +22,7 @@ import {
   type Especialidad,
   importe,
   type LineaPartida,
+  NOMBRE_METODO,
   NOMBRE_TIPO,
   normalizarDecimal,
   type PartidaDetalle,
@@ -31,6 +38,9 @@ interface Borrador {
   unidadId: string;
   especificacion: string;
   rendimiento: string;
+  metodo: MetodoMetrado | null;
+  cantidadBase: string;
+  sugerida: boolean;
   activo: boolean;
   version: number;
   lineas: LineaPartida[];
@@ -43,6 +53,9 @@ const VACIO: Borrador = {
   unidadId: '',
   especificacion: '',
   rendimiento: '',
+  metodo: null,
+  cantidadBase: '',
+  sugerida: false,
   activo: true,
   version: 0,
   lineas: [],
@@ -164,9 +177,45 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
               (ngModelChange)="cambiar({ especificacion: $event })"
             ></textarea>
           </mat-form-field>
+          <mat-form-field class="md:col-span-3">
+            <mat-label>Estimación del metrado</mat-label>
+            <mat-select
+              name="metodo"
+              [disabled]="!editable"
+              [ngModel]="b.metodo"
+              (ngModelChange)="cambiar({ metodo: $event })"
+            >
+              <mat-option [value]="null">Sin estimación, se escribe a mano</mat-option>
+              @for (m of metodos; track m) {
+                <mat-option [value]="m">Según {{ nombreMetodo[m].toLowerCase() }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field class="md:col-span-3">
+            <mat-label>Cantidad base</mat-label>
+            <input
+              matInput
+              name="cantidadBase"
+              inputmode="decimal"
+              class="text-right"
+              [disabled]="!editable || !b.metodo"
+              [ngModel]="b.cantidadBase"
+              (ngModelChange)="cambiar({ cantidadBase: normalizar($event) })"
+            />
+            <span matTextSuffix>&nbsp;{{ unidadActual() }}</span>
+            <mat-hint>Para una vivienda de 2 pisos de 95 m²</mat-hint>
+          </mat-form-field>
+          <mat-slide-toggle
+            class="mt-2 md:col-span-3"
+            name="sugerida"
+            [disabled]="!editable"
+            [ngModel]="b.sugerida"
+            (ngModelChange)="cambiar({ sugerida: $event })"
+            >Encendida en cotizaciones nuevas</mat-slide-toggle
+          >
           @if (!esNueva()) {
             <mat-slide-toggle
-              class="md:col-span-6"
+              class="mt-2 md:col-span-3"
               name="activo"
               [disabled]="!editable"
               [ngModel]="b.activo"
@@ -348,6 +397,8 @@ export class PartidaPagina implements ConCambios {
   protected readonly importe = importe;
   protected readonly normalizar = normalizarDecimal;
   protected readonly nombreTipo = NOMBRE_TIPO;
+  protected readonly metodos = METODOS_METRADO;
+  protected readonly nombreMetodo = NOMBRE_METODO;
   protected readonly nombreModo = NOMBRE_MODO;
   protected readonly sinTexto = () => '';
 
@@ -414,7 +465,7 @@ export class PartidaPagina implements ConCambios {
       this.jornada.set(partida?.horasJornada ?? empresa?.horasJornada ?? '8');
       this.mostrar(partida);
       if (partida && id === 'nueva') {
-        this.borrador.update((b) => ({ ...b, codigo: '', nombre: `${b.nombre} (copia)`, activo: true }));
+        this.borrador.update((b) => ({ ...b, codigo: '', nombre: `${b.nombre} (copia)`, activo: true, sugerida: false }));
         this.sucio.set(true);
       }
       this.listo.set(true);
@@ -433,6 +484,9 @@ export class PartidaPagina implements ConCambios {
             unidadId: p.unidadId,
             especificacion: p.especificacion ?? '',
             rendimiento: p.rendimiento ?? '',
+            metodo: p.metodo,
+            cantidadBase: p.cantidadBase ?? '',
+            sugerida: p.sugerida,
             activo: p.activo,
             version: p.version,
             lineas: p.lineas,
@@ -487,6 +541,7 @@ export class PartidaPagina implements ConCambios {
       return this.api.avisar('Complete la descripción, la especialidad y la unidad');
     const vacia = b.lineas.find((l) => !l.valor);
     if (vacia) return this.api.avisar(`Falta el valor de ${vacia.nombre}`);
+    if (b.metodo && !b.cantidadBase) return this.api.avisar('Escriba la cantidad base de la estimación');
     this.guardando.set(true);
     const { version, activo, lineas, ...datos } = b;
     const cuerpo = {

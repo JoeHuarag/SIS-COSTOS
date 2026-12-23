@@ -10,9 +10,12 @@ import { EspecialidadesController, EspecialidadesServicio } from './catalogo/esp
 import { PartidasController, PartidasServicio } from './catalogo/partidas.controller.js';
 import { RecursosController, RecursosServicio } from './catalogo/recursos.controller.js';
 import { UnidadesController, UnidadesServicio } from './catalogo/unidades.controller.js';
+import { ClientesController, ClientesServicio } from './comercial/clientes.controller.js';
+import { ProyectosController, ProyectosServicio } from './comercial/proyectos.controller.js';
 import { Bd } from './comun/bd.js';
 import { FiltroPrisma } from './comun/errores.js';
 import { CONFIG, leerConfig } from './config.js';
+import { CotizacionesController, CotizacionesServicio } from './cotizaciones/cotizaciones.controller.js';
 import { EmpresaController, EmpresaServicio } from './empresa/empresa.controller.js';
 import { RolesController, RolesServicio } from './roles/roles.controller.js';
 import { SaludController } from './salud/salud.controller.js';
@@ -30,6 +33,9 @@ import { UsuariosController, UsuariosServicio } from './usuarios/usuarios.contro
     EspecialidadesController,
     RecursosController,
     PartidasController,
+    ClientesController,
+    ProyectosController,
+    CotizacionesController,
   ],
   providers: [
     { provide: CONFIG, useFactory: leerConfig },
@@ -46,6 +52,9 @@ import { UsuariosController, UsuariosServicio } from './usuarios/usuarios.contro
     EspecialidadesServicio,
     RecursosServicio,
     PartidasServicio,
+    ClientesServicio,
+    ProyectosServicio,
+    CotizacionesServicio,
   ],
 })
 export class AppModule {}

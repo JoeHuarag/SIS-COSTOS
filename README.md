@@ -11,7 +11,7 @@ Sistema de cotizaciones, metrados y presupuestos de edificaciones. Uso interno e
 |---|---|---|
 | 1 | Base: acceso, empresa, usuarios, roles, historial | Lista para probar |
 | 2 | Catálogo, insumos y APU | Lista para probar |
-| 3 | Cotización y estimación por área | Pendiente |
+| 3 | Clientes, proyectos, cotización y estimación por área | Lista para probar |
 | 4 | Visita del inspector | Pendiente |
 | 5 | Versiones, aprobación, Excel y PDF | Pendiente |
 

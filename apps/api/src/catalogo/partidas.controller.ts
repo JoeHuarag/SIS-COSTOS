@@ -11,7 +11,13 @@ import {
   Put,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { calcularApu, MODOS_LINEA, type ModoLinea } from '@construct-cost/motor-calculo';
+import {
+  calcularApu,
+  METODOS_METRADO,
+  type MetodoMetrado,
+  MODOS_LINEA,
+  type ModoLinea,
+} from '@construct-cost/motor-calculo';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -50,6 +56,9 @@ export class CrearPartidaDto {
   @VacioANulo() @IsOptional() @IsString() @MaxLength(2000) especificacion?: string | null;
   @IsUUID() unidadId: string;
   @VacioANulo() @IsOptional() @EsDecimal(10, 4) rendimiento?: string | null;
+  @IsOptional() @IsIn(METODOS_METRADO) metodo?: MetodoMetrado | null;
+  @VacioANulo() @IsOptional() @EsDecimal(10, 4) cantidadBase?: string | null;
+  @IsOptional() @IsBoolean() sugerida?: boolean;
   @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => LineaDto)
   lineas: LineaDto[];
 }
@@ -204,6 +213,9 @@ export class PartidasServicio {
       especificacion: p.especificacion,
       unidad: p.unidad.codigo,
       rendimiento: p.rendimiento,
+      metodo: p.metodo,
+      cantidadBase: p.cantidadBase,
+      sugerida: p.sugerida,
       activo: p.activo,
       precioUnitario: this.calcular(p, jornada).precioUnitario,
       lineas: p.lineas.map((l) => {

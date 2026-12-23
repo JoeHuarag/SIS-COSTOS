@@ -103,7 +103,7 @@ export class Api {
   }
 
   avisar(texto: string): void {
-    this.avisos.open(texto, 'Cerrar', { duration: 5000 });
+    this.avisos.open(texto, 'Cerrar', { duration: 5000, verticalPosition: 'top' });
   }
   avisarError(e: unknown): void {
     this.avisar(mensajeDe(e));

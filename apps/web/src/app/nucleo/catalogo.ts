@@ -1,4 +1,4 @@
-import type { ModoLinea, ResultadoApu, TipoRecurso } from '@construct-cost/motor-calculo';
+import type { MetodoMetrado, ModoLinea, ResultadoApu, TipoRecurso } from '@construct-cost/motor-calculo';
 
 export interface Unidad {
   id: string;
@@ -57,6 +57,9 @@ export interface PartidaDetalle extends PartidaResumen {
   unidadId: string;
   especificacion: string | null;
   rendimiento: string | null;
+  metodo: MetodoMetrado | null;
+  cantidadBase: string | null;
+  sugerida: boolean;
   version: number;
   horasJornada: string;
   porTipo: ResultadoApu['porTipo'];
@@ -70,6 +73,15 @@ export const NOMBRE_TIPO: Record<TipoRecurso, string> = {
   HERRAMIENTA: 'Herramientas',
   TRANSPORTE: 'Transporte',
   SUBCONTRATO: 'Subcontratos',
+};
+
+export const NOMBRE_METODO: Record<MetodoMetrado, string> = {
+  AREA_TOTAL: 'Área total',
+  AREA_PLANTA: 'Área del primer piso',
+  PERIMETRO: 'Perímetro',
+  FACHADA: 'Fachada',
+  NIVELES: 'Número de pisos',
+  FIJO: 'Cantidad fija',
 };
 
 /** Agrupa miles sobre el texto exacto, sin convertirlo a número binario. */

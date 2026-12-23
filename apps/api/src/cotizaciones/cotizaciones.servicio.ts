@@ -1,0 +1,528 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  calcularApu,
+  calcularCotizacion,
+  type DatosCotizacion,
+  TASAS,
+  type Tasa,
+} from '@construct-cost/motor-calculo';
+import { randomUUID } from 'node:crypto';
+import type { SesionActiva } from '../auth/sesion.js';
+import { auditar } from '../comun/auditar.js';
+import { Bd, type Tx } from '../comun/bd.js';
+import { exigirVersion } from '../comun/errores-version.js';
+import { Prisma } from '../generado/prisma/client.js';
+import { type ApuCopiado, firmaApu, leerCatalogo } from './copia.js';
+import type {
+  AgregarPartidaDto,
+  CrearCotizacionDto,
+  EstadoDto,
+  GuardarCotizacionDto,
+} from './cotizaciones.dto.js';
+
+const PROYECTO = {
+  select: {
+    id: true,
+    nombre: true,
+    tipoObra: true,
+    ubicacion: true,
+    cliente: { select: { id: true, nombre: true } },
+  },
+} as const;
+const DETALLE = {
+  proyecto: PROYECTO,
+  secciones: { orderBy: { orden: 'asc' } },
+  partidas: { orderBy: { orden: 'asc' } },
+} satisfies Prisma.CotizacionInclude;
+type Completa = Prisma.CotizacionGetPayload<{ include: typeof DETALLE }>;
+
+const numero = (c: { anio: number; correlativo: number }) =>
+  `COT-${c.anio}-${String(c.correlativo).padStart(4, '0')}`;
+const texto = (d: Prisma.Decimal | null) => d?.toFixed() ?? null;
+const json = (a: ApuCopiado | null) =>
+  a ? (a as unknown as Prisma.InputJsonObject) : Prisma.DbNull;
+const conMargenes = (s: SesionActiva) => s.permisos.includes('cotizaciones.margenes');
+
+function datosDe(c: Completa): DatosCotizacion {
+  return {
+    areas: c.areas.map((a) => a.toFixed()),
+    tasas: Object.fromEntries(TASAS.map((t) => [t, c[t].toFixed()])) as Record<Tasa, string>,
+    descuentoModo: c.descuentoModo,
+    descuento: c.descuento.toFixed(),
+    secciones: c.secciones,
+    partidas: c.partidas.map((p) => ({
+      id: p.id,
+      seccionId: p.seccionId,
+      incluida: p.incluida,
+      unidad: p.unidad,
+      metodo: p.metodo,
+      cantidadBase: texto(p.cantidadBase),
+      metradoManual: texto(p.metradoManual),
+      precioManual: texto(p.precioManual),
+      apu: p.apu as unknown as ApuCopiado | null,
+    })),
+  };
+}
+
+@Injectable()
+export class CotizacionesServicio {
+  constructor(private readonly bd: Bd) {}
+
+  private async obtener(tx: Tx, id: string): Promise<Completa> {
+    const c = await tx.cotizacion.findUnique({ where: { id }, include: DETALLE });
+    if (!c) throw new NotFoundException('La cotización no existe');
+    return c;
+  }
+
+  /** Quien no puede ver márgenes recibe solo costos directos. */
+  private presentar(c: Completa, s: SesionActiva) {
+    const datos = datosDe(c);
+    const r = calcularCotizacion(datos);
+    const { partidas, secciones, areaTotal, costoDirecto, porRubro } = r;
+    return {
+      id: c.id,
+      numero: numero(c),
+      titulo: c.titulo,
+      notas: c.notas,
+      estado: c.estado,
+      moneda: c.moneda,
+      version: c.version,
+      creadoPor: c.creadoPor,
+      creadoEn: c.creadoEn,
+      actualizadoEn: c.actualizadoEn,
+      proyecto: c.proyecto,
+      areas: datos.areas,
+      margenes: conMargenes(s)
+        ? { ...datos.tasas, descuentoModo: datos.descuentoModo, descuento: datos.descuento }
+        : null,
+      secciones: c.secciones.map(({ id, padreId, codigo, nombre, incluida }) => ({
+        id,
+        padreId,
+        codigo,
+        nombre,
+        incluida,
+      })),
+      partidas: c.partidas.map((p, i) => ({
+        ...datos.partidas[i]!,
+        origenId: p.origenId,
+        codigo: p.codigo,
+        nombre: p.nombre,
+        especificacion: p.especificacion,
+      })),
+      calculo: conMargenes(s) ? r : { partidas, secciones, areaTotal, costoDirecto, porRubro },
+    };
+  }
+
+  /** Paso final de todo cambio: el servidor calcula y guarda los importes. */
+  private async cerrar(
+    tx: Tx,
+    s: SesionActiva,
+    id: string,
+    accion: string,
+    anterior: Completa | null,
+    extra: object = {},
+  ) {
+    const c = await this.obtener(tx, id);
+    const { costoDirecto, total } = calcularCotizacion(datosDe(c));
+    // El límite de la columna es 14 enteros; antes que un error de la base, uno claro.
+    if (total.length > 17) throw new BadRequestException('El importe es demasiado grande. Revise los metrados');
+    await tx.cotizacion.update({ where: { id }, data: { costoDirecto, total } });
+    const cambios = resumirCambios(anterior, c);
+    await auditar(tx, s, {
+      accion,
+      entidad: 'cotizacion',
+      entidadId: id,
+      ...(anterior ? { anterior: cambios.anterior } : {}),
+      nuevo: { ...cambios.nuevo, ...extra },
+    });
+    return this.presentar(c, s);
+  }
+
+  /** Bloquea la fila con la versión leída: dos cambios simultáneos no se mezclan. */
+  private async abrir(tx: Tx, id: string, version: number): Promise<Completa> {
+    exigirVersion(
+      await tx.cotizacion.updateMany({ where: { id, version }, data: { version: { increment: 1 } } }),
+    );
+    const c = await this.obtener(tx, id);
+    if (c.estado !== 'BORRADOR') throw new ConflictException('La cotización está anulada y no se puede editar');
+    return c;
+  }
+
+  async listar(s: SesionActiva) {
+    const filas = await this.bd.con(s, (tx) =>
+      tx.cotizacion.findMany({
+        orderBy: [{ anio: 'desc' }, { correlativo: 'desc' }],
+        include: { proyecto: PROYECTO },
+      }),
+    );
+    return filas.map((c) => ({
+      id: c.id,
+      numero: numero(c),
+      titulo: c.titulo,
+      estado: c.estado,
+      moneda: c.moneda,
+      version: c.version,
+      proyecto: c.proyecto,
+      pisos: c.areas.length,
+      areaTotal: c.areas.reduce((t, a) => t.plus(a), new Prisma.Decimal(0)),
+      costoDirecto: c.costoDirecto.toFixed(2),
+      total: conMargenes(s) ? c.total.toFixed(2) : null,
+      actualizadoEn: c.actualizadoEn,
+    }));
+  }
+
+  detalle(s: SesionActiva, id: string) {
+    return this.bd.con(s, async (tx) => this.presentar(await this.obtener(tx, id), s));
+  }
+
+  /** Correlativo anual por empresa, sin saltos ni repetidos. */
+  private async siguienteNumero(tx: Tx, s: SesionActiva) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`cotizacion:${s.empresaId}`}, 0))`;
+    const anio = Number(
+      new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'America/Lima' }).format(new Date()),
+    );
+    const { _max } = await tx.cotizacion.aggregate({ where: { anio }, _max: { correlativo: true } });
+    return { anio, correlativo: (_max.correlativo ?? 0) + 1 };
+  }
+
+  crear(s: SesionActiva, dto: CrearCotizacionDto) {
+    return this.bd.con(s, async (tx) => {
+      const proyecto = await tx.proyecto.findUnique({ where: { id: dto.proyectoId } });
+      if (!proyecto) throw new NotFoundException('El proyecto no existe');
+      const empresa = await tx.empresa.findUniqueOrThrow({ where: { id: s.empresaId } });
+      const especialidades = await tx.especialidad.findMany({
+        where: { activo: true },
+        orderBy: [{ orden: 'asc' }, { codigo: 'asc' }],
+      });
+      const id = randomUUID();
+      const seccionDe = new Map(especialidades.map((e) => [e.id, randomUUID()]));
+      const catalogo = (await leerCatalogo(tx, { activo: true })).filter((p) =>
+        seccionDe.has(p.especialidadId),
+      );
+      await tx.cotizacion.create({
+        data: {
+          id,
+          empresaId: s.empresaId,
+          proyectoId: proyecto.id,
+          ...(await this.siguienteNumero(tx, s)),
+          titulo: dto.titulo,
+          moneda: empresa.moneda,
+          areas: dto.areas,
+          gastosGenerales: empresa.gastosGenerales,
+          utilidad: empresa.utilidad,
+          igv: empresa.igv,
+          costoDirecto: 0,
+          total: 0,
+          creadoPor: s.nombre,
+        },
+      });
+      // Primero las principales: las hijas las referencian.
+      for (const principales of [true, false])
+        await tx.cotizacionSeccion.createMany({
+          data: especialidades
+            .map((e, orden) => ({ e, orden }))
+            .filter(({ e }) => !(e.padreId && seccionDe.has(e.padreId)) === principales)
+            .map(({ e, orden }) => ({
+              id: seccionDe.get(e.id)!,
+              empresaId: s.empresaId,
+              cotizacionId: id,
+              padreId: (e.padreId && seccionDe.get(e.padreId)) || null,
+              origenId: e.id,
+              codigo: e.codigo,
+              nombre: e.nombre,
+              orden,
+            })),
+        });
+      await tx.cotizacionPartida.createMany({
+        data: catalogo.map((p, orden) =>
+          this.copiar(s, id, seccionDe.get(p.especialidadId)!, p, orden, p.sugerida),
+        ),
+      });
+      return this.cerrar(tx, s, id, 'cotizacion.crear', null);
+    });
+  }
+
+  private copiar(
+    s: SesionActiva,
+    cotizacionId: string,
+    seccionId: string,
+    p: Awaited<ReturnType<typeof leerCatalogo>>[number],
+    orden: number,
+    incluida: boolean,
+  ) {
+    return {
+      id: randomUUID(),
+      empresaId: s.empresaId,
+      cotizacionId,
+      seccionId,
+      origenId: p.id,
+      codigo: p.codigo,
+      nombre: p.nombre,
+      especificacion: p.especificacion,
+      unidad: p.unidad.codigo,
+      orden,
+      incluida,
+      metodo: p.metodo,
+      cantidadBase: p.cantidadBase,
+      apu: json(p.apu),
+    };
+  }
+
+  guardar(s: SesionActiva, id: string, dto: GuardarCotizacionDto) {
+    if (dto.margenes && !conMargenes(s))
+      throw new ForbiddenException('No puede cambiar utilidad, tasas ni descuento');
+    if (dto.margenes?.descuentoModo === 'PORCENTAJE' && Number(dto.margenes.descuento) > 100)
+      throw new BadRequestException('El descuento no puede pasar de 100 %');
+    return this.bd.con(s, async (tx) => {
+      const anterior = await this.abrir(tx, id, dto.version);
+      await tx.cotizacion.update({
+        where: { id },
+        data: { titulo: dto.titulo ?? null, notas: dto.notas ?? null, areas: dto.areas, ...dto.margenes },
+      });
+
+      const secciones = new Map(anterior.secciones.map((x) => [x.id, x]));
+      for (const { id: seccionId, incluida } of dto.secciones) {
+        const previa = secciones.get(seccionId);
+        if (!previa) throw new NotFoundException('Una especialidad no pertenece a esta cotización');
+        if (previa.incluida !== incluida)
+          await tx.cotizacionSeccion.update({ where: { id: seccionId }, data: { incluida } });
+      }
+
+      const partidas = new Map(anterior.partidas.map((x) => [x.id, x]));
+      const igual = (a: Prisma.Decimal | null, b: string | null) =>
+        a === null || b === null ? a === b : a.equals(b);
+      for (const { id: partidaId, ...datos } of dto.partidas) {
+        const previa = partidas.get(partidaId);
+        if (!previa) throw new NotFoundException('Una partida no pertenece a esta cotización');
+        if (
+          previa.incluida !== datos.incluida ||
+          previa.nombre !== datos.nombre ||
+          !igual(previa.metradoManual, datos.metradoManual) ||
+          !igual(previa.precioManual, datos.precioManual)
+        )
+          await tx.cotizacionPartida.update({ where: { id: partidaId }, data: datos });
+      }
+
+      const c = await this.obtener(tx, id);
+      const { subtotal } = calcularCotizacion(datosDe(c));
+      if (c.descuentoModo === 'MONTO' && c.descuento.greaterThan(subtotal))
+        throw new BadRequestException('El descuento es mayor que el subtotal');
+      return this.cerrar(tx, s, id, 'cotizacion.editar', anterior);
+    });
+  }
+
+  cambiarEstado(s: SesionActiva, id: string, { estado, version }: EstadoDto) {
+    return this.bd.con(s, async (tx) => {
+      const anterior = await this.obtener(tx, id);
+      exigirVersion(
+        await tx.cotizacion.updateMany({
+          where: { id, version },
+          data: { estado, version: { increment: 1 } },
+        }),
+      );
+      return this.cerrar(tx, s, id, 'cotizacion.estado', anterior);
+    });
+  }
+
+  duplicar(s: SesionActiva, id: string) {
+    return this.bd.con(s, async (tx) => {
+      const origen = await this.obtener(tx, id);
+      const { proyecto: _, secciones, partidas, ...datos } = origen;
+      const nuevoId = randomUUID();
+      const ids = new Map(secciones.map((x) => [x.id, randomUUID()]));
+      await tx.cotizacion.create({
+        data: {
+          ...datos,
+          id: nuevoId,
+          ...(await this.siguienteNumero(tx, s)),
+          titulo: `${origen.titulo ?? numero(origen)} (copia)`.slice(0, 120),
+          estado: 'BORRADOR',
+          version: 1,
+          creadoPor: s.nombre,
+          creadoEn: undefined,
+          actualizadoEn: undefined,
+        },
+      });
+      for (const principales of [true, false])
+        await tx.cotizacionSeccion.createMany({
+          data: secciones
+            .filter((x) => !x.padreId === principales)
+            .map((x) => ({
+              ...x,
+              id: ids.get(x.id)!,
+              cotizacionId: nuevoId,
+              padreId: x.padreId && ids.get(x.padreId)!,
+            })),
+        });
+      await tx.cotizacionPartida.createMany({
+        data: partidas.map((p) => ({
+          ...p,
+          id: randomUUID(),
+          cotizacionId: nuevoId,
+          seccionId: ids.get(p.seccionId)!,
+          apu: json(p.apu as unknown as ApuCopiado | null),
+        })),
+      });
+      return this.cerrar(tx, s, nuevoId, 'cotizacion.duplicar', null, { origen: numero(origen) });
+    });
+  }
+
+  agregar(s: SesionActiva, id: string, dto: AgregarPartidaDto) {
+    return this.bd.con(s, async (tx) => {
+      const anterior = await this.abrir(tx, id, dto.version);
+      const orden = Math.max(-1, ...anterior.partidas.map((p) => p.orden)) + 1;
+      if (dto.catalogoId) {
+        const [p] = await leerCatalogo(tx, { id: dto.catalogoId });
+        if (!p) throw new NotFoundException('La partida no existe en el catálogo');
+        const seccionId = await this.seccionPara(tx, s, anterior, p.especialidadId);
+        await tx.cotizacionPartida.create({ data: this.copiar(s, id, seccionId, p, orden, true) });
+      } else {
+        const seccion = anterior.secciones.find((x) => x.id === dto.seccionId);
+        if (!seccion) throw new NotFoundException('La especialidad no pertenece a esta cotización');
+        const propias = anterior.partidas
+          .filter((p) => p.seccionId === seccion.id && !p.origenId)
+          .map((p) => Number(/\.X(\d+)$/.exec(p.codigo)?.[1] ?? 0));
+        await tx.cotizacionPartida.create({
+          data: {
+            id: randomUUID(),
+            empresaId: s.empresaId,
+            cotizacionId: id,
+            seccionId: seccion.id,
+            codigo: `${seccion.codigo}.X${Math.max(0, ...propias) + 1}`,
+            nombre: dto.nombre!,
+            unidad: dto.unidad!,
+            orden,
+            incluida: true,
+            metradoManual: dto.metrado!,
+            precioManual: dto.precio!,
+          },
+        });
+      }
+      return this.cerrar(tx, s, id, 'cotizacion.editar', anterior);
+    });
+  }
+
+  /** La especialidad pudo crearse en el catálogo después que la cotización. */
+  private async seccionPara(tx: Tx, s: SesionActiva, c: Completa, especialidadId: string) {
+    const existente = c.secciones.find((x) => x.origenId === especialidadId);
+    if (existente) return existente.id;
+    const e = await tx.especialidad.findUniqueOrThrow({ where: { id: especialidadId } });
+    const nueva = await tx.cotizacionSeccion.create({
+      data: {
+        id: randomUUID(),
+        empresaId: s.empresaId,
+        cotizacionId: c.id,
+        padreId: c.secciones.find((x) => x.origenId === e.padreId)?.id ?? null,
+        origenId: e.id,
+        codigo: e.codigo,
+        nombre: e.nombre,
+        orden: Math.max(-1, ...c.secciones.map((x) => x.orden)) + 1,
+      },
+    });
+    return nueva.id;
+  }
+
+  quitar(s: SesionActiva, id: string, partidaId: string, version: number) {
+    return this.bd.con(s, async (tx) => {
+      const anterior = await this.abrir(tx, id, version);
+      const { count } = await tx.cotizacionPartida.deleteMany({
+        where: { id: partidaId, cotizacionId: id },
+      });
+      if (!count) throw new NotFoundException('La partida no pertenece a esta cotización');
+      return this.cerrar(tx, s, id, 'cotizacion.editar', anterior);
+    });
+  }
+
+  private async vigentes(tx: Tx, c: Completa) {
+    const ids = c.partidas.flatMap((p) => p.origenId ?? []);
+    const catalogo = new Map((await leerCatalogo(tx, { id: { in: ids } })).map((p) => [p.id, p.apu]));
+    return c.partidas.flatMap((p) => {
+      const nuevo = p.origenId && catalogo.get(p.origenId);
+      const actual = p.apu as unknown as ApuCopiado | null;
+      return nuevo && firmaApu(nuevo) !== firmaApu(actual) ? [{ partida: p, actual, nuevo }] : [];
+    });
+  }
+
+  compararCatalogo(s: SesionActiva, id: string) {
+    return this.bd.con(s, async (tx) => {
+      const c = await this.obtener(tx, id);
+      const cambios = await this.vigentes(tx, c);
+      const apu = new Map(cambios.map((x) => [x.partida.id, x.nuevo]));
+      const datos = datosDe(c);
+      const antes = calcularCotizacion(datos);
+      const despues = calcularCotizacion({
+        ...datos,
+        partidas: datos.partidas.map((p) => ({ ...p, apu: apu.get(p.id) ?? p.apu })),
+      });
+      const clave = conMargenes(s) ? 'total' : 'costoDirecto';
+      return {
+        antes: antes[clave],
+        despues: despues[clave],
+        partidas: cambios.map(({ partida: p, actual, nuevo }) => ({
+          id: p.id,
+          codigo: p.codigo,
+          nombre: p.nombre,
+          incluida: antes.partidas[p.id]!.activa,
+          precioManual: p.precioManual !== null,
+          antes: actual ? calcularApu(actual).precioUnitario : '0.00',
+          despues: calcularApu(nuevo).precioUnitario,
+        })),
+      };
+    });
+  }
+
+  /** Conserva los metrados y precios escritos a mano. */
+  actualizarDesdeCatalogo(s: SesionActiva, id: string, version: number) {
+    return this.bd.con(s, async (tx) => {
+      const anterior = await this.abrir(tx, id, version);
+      for (const { partida, nuevo } of await this.vigentes(tx, anterior))
+        await tx.cotizacionPartida.update({ where: { id: partida.id }, data: { apu: json(nuevo) } });
+      return this.cerrar(tx, s, id, 'cotizacion.actualizar', anterior);
+    });
+  }
+}
+
+/** Para el historial: datos generales y solo las partidas que cambiaron. */
+function resumirCambios(anterior: Completa | null, nuevo: Completa) {
+  const describir = (c: Completa) => {
+    const r = calcularCotizacion(datosDe(c));
+    return {
+      base: {
+        codigo: numero(c),
+        nombre: c.proyecto.nombre,
+        titulo: c.titulo,
+        notas: c.notas,
+        estado: c.estado,
+        areas: c.areas,
+        ...Object.fromEntries(TASAS.map((t) => [t, c[t]])),
+        descuento: `${c.descuento.toFixed()}${c.descuentoModo === 'PORCENTAJE' ? ' %' : ''}`,
+        costoDirecto: r.costoDirecto,
+        total: r.total,
+        excluidas: c.secciones.filter((x) => !x.incluida).map((x) => x.nombre),
+      },
+      partidas: c.partidas.map((p) => {
+        const x = r.partidas[p.id]!;
+        return `${p.codigo} ${p.nombre}: ${p.incluida ? `${x.metrado} ${p.unidad} × ${x.precioUnitario}` : 'excluida'}`;
+      }),
+    };
+  };
+  const n = describir(nuevo);
+  if (!anterior) return { nuevo: n.base };
+  const a = describir(anterior);
+  // Cambiar el área mueve casi todas las partidas: el área ya lo explica.
+  const mismaArea = String(anterior.areas) === String(nuevo.areas);
+  const solo = (x: string[], y: string[]) => {
+    const otras = new Set(y);
+    return x.filter((p) => !otras.has(p));
+  };
+  return {
+    anterior: { ...a.base, ...(mismaArea ? { partidas: solo(a.partidas, n.partidas) } : {}) },
+    nuevo: { ...n.base, ...(mismaArea ? { partidas: solo(n.partidas, a.partidas) } : {}) },
+  };
+}

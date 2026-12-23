@@ -9,7 +9,7 @@ import { KeycloakAdmin } from '../auth/keycloak-admin.js';
 import { fijarContexto } from '../comun/bd.js';
 import { ROL_ADMINISTRADOR, ROLES_INICIALES } from '../comun/permisos.js';
 import { PrismaClient } from '../generado/prisma/client.js';
-import { cargarCatalogo, sumarPermisos } from './catalogo.js';
+import { cargarCatalogo, cargarMetrados, sumarPermisos } from './catalogo.js';
 
 function env(nombre: string): string {
   const v = process.env[nombre]?.trim();
@@ -85,6 +85,12 @@ try {
         await cargarCatalogo(tx, EMPRESA_INICIAL);
         await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 2 } });
         console.log('Catálogo inicial cargado.');
+      }
+      if (versionDatos < 3) {
+        await sumarPermisos(tx, ['comercial', 'cotizaciones']);
+        await cargarMetrados(tx);
+        await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 3 } });
+        console.log('Estimación por área cargada.');
       }
     },
     { timeout: 60_000 },

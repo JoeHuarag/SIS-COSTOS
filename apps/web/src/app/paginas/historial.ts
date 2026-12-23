@@ -23,6 +23,15 @@ const ACCIONES: Record<string, string> = {
   'recurso.editar': 'Editó un insumo',
   'partida.crear': 'Creó una partida',
   'partida.editar': 'Editó una partida',
+  'cliente.crear': 'Creó un cliente',
+  'cliente.editar': 'Editó un cliente',
+  'proyecto.crear': 'Creó un proyecto',
+  'proyecto.editar': 'Editó un proyecto',
+  'cotizacion.crear': 'Creó una cotización',
+  'cotizacion.editar': 'Editó una cotización',
+  'cotizacion.duplicar': 'Duplicó una cotización',
+  'cotizacion.estado': 'Cambió el estado de una cotización',
+  'cotizacion.actualizar': 'Actualizó precios de una cotización',
 };
 
 /** En una edición, de qué registro se trata. */

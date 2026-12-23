@@ -19,6 +19,31 @@ export const rutas: Routes = [
         loadComponent: () => import('./paginas/inicio').then((m) => m.Inicio),
       },
       {
+        path: 'cotizaciones',
+        title: 'Cotizaciones · CONSTRUCT COST',
+        canActivate: [conPermiso('cotizaciones.ver')],
+        loadComponent: () => import('./paginas/cotizaciones').then((m) => m.Cotizaciones),
+      },
+      {
+        path: 'cotizaciones/:id',
+        title: 'Cotización · CONSTRUCT COST',
+        canActivate: [conPermiso('cotizaciones.ver')],
+        canDeactivate: [sinCambiosPendientes],
+        loadComponent: () => import('./paginas/cotizacion').then((m) => m.CotizacionPagina),
+      },
+      {
+        path: 'proyectos',
+        title: 'Proyectos · CONSTRUCT COST',
+        canActivate: [conPermiso('comercial.ver')],
+        loadComponent: () => import('./paginas/proyectos').then((m) => m.Proyectos),
+      },
+      {
+        path: 'clientes',
+        title: 'Clientes · CONSTRUCT COST',
+        canActivate: [conPermiso('comercial.ver')],
+        loadComponent: () => import('./paginas/clientes').then((m) => m.Clientes),
+      },
+      {
         path: 'partidas',
         title: 'Partidas · CONSTRUCT COST',
         canActivate: [conPermiso('catalogo.ver')],
