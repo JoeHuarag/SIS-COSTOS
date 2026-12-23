@@ -41,6 +41,8 @@ export interface PartidaResumen {
   /** Ausentes si la persona no puede ver precios. */
   precioUnitario?: string;
   simulado?: boolean;
+  /** Algún insumo no tiene precio. */
+  porCotizar?: boolean;
 }
 export interface LineaPartida {
   recursoId: string;
@@ -90,6 +92,10 @@ export function importe(v: string | null | undefined): string {
   const [entero = '0', decimales = ''] = v.split('.');
   return `${entero.replace(/\B(?=(\d{3})+$)/g, ',')}.${decimales.padEnd(2, '0')}`;
 }
+
+/** Las herramientas que se calculan como porcentaje no llevan precio. */
+export const sinPrecio = (r: Pick<Recurso, 'precio' | 'unidad'>): boolean =>
+  Number(r.precio) === 0 && r.unidad.codigo !== '%';
 
 /** Quien usa la coma del teclado numérico no debe recibir un error. */
 export const normalizarDecimal = (v: string) => v.trim().replace(',', '.');

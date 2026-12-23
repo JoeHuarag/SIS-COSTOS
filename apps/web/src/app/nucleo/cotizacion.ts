@@ -8,6 +8,7 @@ import {
   type ResultadoCotizacion,
   type SeccionCotizacion,
   type Tasa,
+  faltaPrecio,
 } from '@construct-cost/motor-calculo';
 
 export type TipoObra = 'OBRA_NUEVA' | 'AMPLIACION' | 'REMODELACION' | 'ACABADOS';
@@ -114,6 +115,9 @@ export function advertencias(c: Cotizacion, r: ResultadoCotizacion): string[] {
   const estimadas = activas.filter((p) => p.metradoManual === null && p.metodo);
   const sinMetrado = activas.filter((p) => Number(r.partidas[p.id]!.metrado) === 0);
   const sinPrecio = activas.filter((p) => Number(r.partidas[p.id]!.precioUnitario) === 0);
+  const incompletas = activas.filter(
+    (p) => p.precioManual === null && p.apu && faltaPrecio(p.apu.lineas) && !sinPrecio.includes(p),
+  );
   const simuladas = activas.filter(
     (p) => p.precioManual === null && p.apu?.lineas.some((l) => l.simulado),
   );
@@ -125,6 +129,9 @@ export function advertencias(c: Cotizacion, r: ResultadoCotizacion): string[] {
       : []),
     ...(sinMetrado.length ? [`Encendidas con metrado cero: ${nombres(sinMetrado)}.`] : []),
     ...(sinPrecio.length ? [`Encendidas con precio cero: ${nombres(sinPrecio)}.`] : []),
+    ...(incompletas.length
+      ? [`Con insumos por cotizar, su precio está incompleto: ${nombres(incompletas)}.`]
+      : []),
     ...(simuladas.length
       ? [`${simuladas.length} partidas usan precios simulados. Reemplácelos antes de entregar esta cotización.`]
       : []),

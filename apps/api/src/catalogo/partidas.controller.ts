@@ -13,6 +13,7 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import {
   calcularApu,
+  faltaPrecio,
   METODOS_METRADO,
   type MetodoMetrado,
   MODOS_LINEA,
@@ -113,6 +114,7 @@ export class PartidasServicio {
       precioUnitario: apu.precioUnitario,
       porTipo: apu.porTipo,
       simulado: lineas.some((l) => l.recurso.simulado),
+      porCotizar: faltaPrecio(lineas.map((l) => ({ modo: l.modo, precio: l.recurso.precio.toFixed() }))),
       ...(conApu
         ? {
             horasJornada: jornada,

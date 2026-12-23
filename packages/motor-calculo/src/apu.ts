@@ -43,6 +43,10 @@ export interface ResultadoApu {
   precioUnitario: string;
 }
 
+/** Hay un insumo sin precio: el precio unitario está incompleto. Los porcentajes no usan precio. */
+export const faltaPrecio = (lineas: readonly Pick<LineaApu, 'modo' | 'precio'>[]): boolean =>
+  lineas.some((l) => l.modo !== 'PORCENTAJE_MO' && decimal(l.precio).eq(0));
+
 const DECIMALES_CONSUMO = 6;
 const DECIMALES_CUADRILLA = 4;
 

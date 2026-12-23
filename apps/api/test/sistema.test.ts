@@ -284,7 +284,7 @@ describe('catálogo', () => {
     const iniciales = sql(
       'construct_propietario',
       `SELECT set_config('app.empresa_id', '${empresaId}', false) \\g /dev/null
-       SELECT count(*) FILTER (WHERE usuario = 'Instalación'), bool_and(simulado) FILTER (WHERE usuario = 'Instalación') FROM precio_recurso`,
+       SELECT count(*), bool_and(simulado) FROM precio_recurso WHERE usuario = 'Instalación' AND fuente = 'Excel de referencia'`,
     );
     expect(iniciales).toBe('47|t');
     const partidas = await admin.json<Partida[]>('partidas');
@@ -292,6 +292,16 @@ describe('catálogo', () => {
     expect(ladrillo).toMatchObject({ codigo: '09.01', precioUnitario: '83.25', simulado: true });
     const lista = await admin.json<Especialidad[]>('especialidades');
     expect(lista.filter((e) => /^\d\d$/.test(e.codigo))).toHaveLength(27);
+  });
+
+  it('carga el catálogo maestro una sola vez y señala lo que falta cotizar', async () => {
+    const partidas = await admin.json<(Partida & { porCotizar: boolean })[]>('partidas');
+    const maestro = partidas.filter((p) => p.codigo.startsWith('CM'));
+    expect(maestro).toHaveLength(369);
+    expect(maestro.filter((p) => !p.porCotizar)).toHaveLength(156);
+    const buscar = (codigo: string) => maestro.find((p) => p.codigo === codigo);
+    expect(buscar('CM02.03.01')).toMatchObject({ precioUnitario: '406.00', porCotizar: false });
+    expect(buscar('CM03.07.07')).toMatchObject({ precioUnitario: '53.18', porCotizar: true });
   });
 
   it('recalcula las partidas al cambiar un precio y guarda el historial', async () => {
@@ -563,6 +573,15 @@ describe('cotizaciones', () => {
     r = await admin.api('POST', `cotizaciones/${base.id}/partidas`, { version: c.version, catalogoId: muro.origenId });
     c = (await r.json()) as Cotizacion;
     expect(c.partidas.filter((p) => p.origenId === muro.origenId)).toHaveLength(2);
+    // El catálogo maestro no entra solo: se agrega partida por partida.
+    const maestra = (await admin.json<{ id: string; codigo: string }[]>('partidas')).find((p) => p.codigo === 'CM02.03.01')!;
+    expect(base.partidas.some((p) => p.codigo.startsWith('CM'))).toBe(false);
+    r = await admin.api('POST', `cotizaciones/${base.id}/partidas`, { version: c.version, catalogoId: maestra.id });
+    c = (await r.json()) as Cotizacion;
+    const zapatas = c.partidas.find((p) => p.codigo === 'CM02.03.01')!;
+    expect(c.calculo.partidas[zapatas.id]!.precioUnitario).toBe('406.00');
+    const hija = c.secciones.find((x) => x.id === zapatas.seccionId)!;
+    expect(c.secciones.find((x) => x.id === hija.padreId)?.codigo).toBe('CM02');
     for (const p of c.partidas.filter((x) => !base.partidas.some((y) => y.id === x.id))) {
       r = await admin.api('DELETE', `cotizaciones/${base.id}/partidas/${p.id}?version=${c.version}`);
       expect(r.status).toBe(200);

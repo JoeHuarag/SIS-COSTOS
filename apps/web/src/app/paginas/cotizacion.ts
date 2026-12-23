@@ -524,7 +524,7 @@ export class CotizacionPagina implements ConCambios {
     return c.secciones
       .filter((s) => !s.padreId)
       .flatMap((s) => [s, ...c.secciones.filter((h) => h.padreId === s.id)])
-      .filter((s) => this.todas() || partidas.has(s.id) || conHijas.has(s.id))
+      .filter((s) => partidas.has(s.id) || conHijas.has(s.id))
       .map(fila);
   });
   protected readonly idsSecciones = computed(() => this.borrador()?.secciones.map((s) => s.id) ?? []);

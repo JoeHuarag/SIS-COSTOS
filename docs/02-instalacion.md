@@ -42,7 +42,20 @@ El sistema arranca solo al abrir Docker Desktop.
 
 ## Catálogo y APU
 
-La instalación trae las 67 partidas, 47 insumos y 27 especialidades. Los precios vienen del Excel de referencia y están marcados como **simulados**.
+La instalación trae dos catálogos que conviven:
+
+| Catálogo | Códigos | Contenido |
+|---|---|---|
+| Excel de referencia | `01.01` a `27` | 67 partidas con precios **simulados**. Son las que se estiman por área |
+| Maestro | `CM01.01.01` en adelante | 369 partidas para Lima y Callao, sin IGV, consultadas el 23/12/2026 |
+
+En el catálogo maestro:
+
+- La mano de obra es la oficial de CAPECO-FTCCP y vence el **31/12/2026**. Al publicarse la tabla nueva, cambie el precio de *Operario*, *Oficial* y *Peón* en *Insumos* y se recalculan todas sus partidas.
+- Los materiales tienen precio comercial y cada insumo indica su fuente. Los rendimientos, cuadrillas y consumos son criterio técnico: valídelos con su experiencia.
+- 156 partidas tienen precio completo. Las otras 213 dicen **por cotizar**: les falta el precio de algún material, equipo o servicio, que aparece con S/ 0.00. En *Insumos*, marque *Solo por cotizar* para ver la lista y escriba los precios.
+- No entra solo en las cotizaciones: use *Agregar partida*, *Del catálogo*. La cotización avisa si una partida incluida está incompleta.
+
 
 - **Insumos:** escriba el precio en la tabla y pulse Enter. Se quita la marca de simulado y se recalculan las partidas que lo usan. El precio anterior queda en *Historial de precios*.
 - **Partidas y APU:** abra una partida para cambiar consumos, desperdicio o rendimiento. El precio unitario cambia mientras escribe y se guarda con *Guardar*.
@@ -74,7 +87,7 @@ El desperdicio aumenta el consumo. Las horas por jornada se cambian en *Empresa*
 | Más de 3 pisos | Avisa que las estructuras deben metrarse según planos |
 | Márgenes | Sin el permiso de márgenes solo se ve el costo directo |
 
-La estimación de cada partida (método, cantidad base y si entra encendida) se cambia en *Partidas y APU*, y rige para las cotizaciones nuevas.
+La estimación de cada partida (método, cantidad base y si entra encendida) se cambia en *Partidas y APU*, y rige para las cotizaciones nuevas. Una partida sin estimación y no encendida ya no se copia a las cotizaciones nuevas: se agrega desde el catálogo.
 
 Aún no se puede aprobar, versionar ni exportar una cotización.
 

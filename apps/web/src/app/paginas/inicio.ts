@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import { Api, type Empresa, Sesion, type Usuario } from '../nucleo/api';
-import type { Recurso } from '../nucleo/catalogo';
+import { type Recurso, sinPrecio } from '../nucleo/catalogo';
 
 @Component({
   selector: 'cc-inicio',
@@ -47,6 +47,7 @@ export class Inicio {
     const u = this.usuarios();
     const r = this.recursos();
     const simulados = r?.filter((x) => x.simulado && x.activo).length ?? 0;
+    const porCotizar = r?.filter((x) => x.activo && sinPrecio(x)).length ?? 0;
     return [
       ...(e
         ? [
@@ -73,10 +74,11 @@ export class Inicio {
             {
               ruta: '/insumos',
               nombre: 'Precios de los insumos',
-              detalle: simulados
-                ? `${simulados} de ${r.length} insumos tienen precio simulado. Reemplácelos por los de sus proveedores.`
-                : 'Todos los insumos tienen un precio propio.',
-              listo: !simulados,
+              detalle:
+                simulados || porCotizar
+                  ? `De ${r.length} insumos, ${simulados} tienen precio simulado y ${porCotizar} están por cotizar. Complételos con los de sus proveedores.`
+                  : 'Todos los insumos tienen precio.',
+              listo: !simulados && !porCotizar,
             },
           ]
         : []),

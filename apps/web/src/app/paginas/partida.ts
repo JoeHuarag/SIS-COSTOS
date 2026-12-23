@@ -103,7 +103,7 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
         </div>
 
         <fieldset [disabled]="!editable" class="panel mt-5 grid gap-x-4 gap-y-1 p-5 md:grid-cols-6">
-          <mat-form-field class="md:col-span-1">
+          <mat-form-field class="md:col-span-2">
             <mat-label>Código</mat-label>
             <input
               matInput
@@ -114,7 +114,7 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
               (ngModelChange)="cambiar({ codigo: $event })"
             />
           </mat-form-field>
-          <mat-form-field class="md:col-span-5">
+          <mat-form-field class="md:col-span-4">
             <mat-label>Descripción</mat-label>
             <input
               matInput
@@ -252,7 +252,9 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
                   <tr>
                     <td>
                       {{ l.nombre }}
-                      @if (l.simulado) {
+                      @if (l.modo !== 'PORCENTAJE_MO' && !+l.precio) {
+                        <span class="ml-2 text-xs text-aviso">por cotizar</span>
+                      } @else if (l.simulado) {
                         <span class="ml-2 text-xs text-tenue">simulado</span>
                       }
                     </td>

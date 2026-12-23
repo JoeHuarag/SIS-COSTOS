@@ -202,7 +202,10 @@ export class CotizacionesServicio {
       });
       const id = randomUUID();
       const seccionDe = new Map(especialidades.map((e) => [e.id, randomUUID()]));
-      const catalogo = (await leerCatalogo(tx, { activo: true })).filter((p) =>
+      // Solo las que se estiman por área o se sugieren. Las demás se agregan desde el catálogo.
+      const catalogo = (
+        await leerCatalogo(tx, { activo: true, OR: [{ metodo: { not: null } }, { sugerida: true }] })
+      ).filter((p) =>
         seccionDe.has(p.especialidadId),
       );
       await tx.cotizacion.create({
@@ -409,7 +412,13 @@ export class CotizacionesServicio {
   }
 
   /** La especialidad pudo crearse en el catálogo después que la cotización. */
-  private async seccionPara(tx: Tx, s: SesionActiva, c: Completa, especialidadId: string) {
+  private async seccionPara(
+    tx: Tx,
+    s: SesionActiva,
+    c: Completa,
+    especialidadId: string,
+    orden = Math.max(-1, ...c.secciones.map((x) => x.orden)) + 1,
+  ): Promise<string> {
     const existente = c.secciones.find((x) => x.origenId === especialidadId);
     if (existente) return existente.id;
     const e = await tx.especialidad.findUniqueOrThrow({ where: { id: especialidadId } });
@@ -418,11 +427,11 @@ export class CotizacionesServicio {
         id: randomUUID(),
         empresaId: s.empresaId,
         cotizacionId: c.id,
-        padreId: c.secciones.find((x) => x.origenId === e.padreId)?.id ?? null,
+        padreId: e.padreId && (await this.seccionPara(tx, s, c, e.padreId, orden)),
         origenId: e.id,
         codigo: e.codigo,
         nombre: e.nombre,
-        orden: Math.max(-1, ...c.secciones.map((x) => x.orden)) + 1,
+        orden: orden + (e.padreId ? 1 : 0),
       },
     });
     return nueva.id;

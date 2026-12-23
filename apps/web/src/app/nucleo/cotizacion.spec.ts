@@ -38,5 +38,18 @@ describe('advertencias', () => {
     expect(revisar({ cantidadBase: '0' })).toContain('metrado cero: Zapatas');
     expect(revisar({ precioManual: '0' })).toContain('precio cero: Zapatas');
   });
+  it('avisa si falta cotizar un insumo, salvo que haya precio manual', () => {
+    const linea = { tipo: 'MATERIAL', modo: 'CANTIDAD', valor: '1', desperdicio: '0', simulado: false } as const;
+    const apu = {
+      horasJornada: '8',
+      rendimiento: null,
+      lineas: [
+        { ...linea, precio: '5' },
+        { ...linea, precio: '0' },
+      ],
+    };
+    expect(revisar({ apu, precioManual: null })).toContain('incompleto: Zapatas');
+    expect(revisar({ apu })).toBe('');
+  });
   it('ignora lo excluido', () => expect(revisar({ cantidadBase: '0', incluida: false })).toBe(''));
 });

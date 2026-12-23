@@ -10,6 +10,7 @@ import { fijarContexto } from '../comun/bd.js';
 import { ROL_ADMINISTRADOR, ROLES_INICIALES } from '../comun/permisos.js';
 import { PrismaClient } from '../generado/prisma/client.js';
 import { cargarCatalogo, cargarMetrados, sumarPermisos } from './catalogo.js';
+import { cargarMaestro } from './maestro.js';
 
 function env(nombre: string): string {
   const v = process.env[nombre]?.trim();
@@ -91,6 +92,11 @@ try {
         await cargarMetrados(tx);
         await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 3 } });
         console.log('Estimación por área cargada.');
+      }
+      if (versionDatos < 4) {
+        await cargarMaestro(tx, EMPRESA_INICIAL);
+        await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 4 } });
+        console.log('Catálogo maestro cargado.');
       }
     },
     { timeout: 60_000 },

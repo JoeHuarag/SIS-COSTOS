@@ -77,6 +77,9 @@ import type { Cotizacion } from '../nucleo/cotizacion';
                 <label class="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-acento/5">
                   <input type="radio" name="catalogo" class="accent-acento" [value]="p.id" [(ngModel)]="catalogoId" />
                   <span class="flex-1">{{ p.codigo }} {{ p.nombre }}</span>
+                  @if (p.porCotizar) {
+                    <span class="text-xs text-aviso">por cotizar</span>
+                  }
                   <span class="text-tenue tabular-nums">{{ importe(p.precioUnitario) }} / {{ p.unidad.codigo }}</span>
                 </label>
               </li>

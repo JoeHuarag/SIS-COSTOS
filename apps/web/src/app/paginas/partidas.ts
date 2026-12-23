@@ -24,10 +24,10 @@ import { coincide, enArbol, type Especialidad, importe, type PartidaResumen } fr
     <div class="flex flex-wrap items-center gap-3">
       <div class="flex-1">
         <h1 class="text-2xl font-semibold tracking-tight">Partidas y APU</h1>
-        @if (haySimulados()) {
+        @if (porRevisar()) {
           <p class="mt-1 text-tenue">
-            Los precios marcados como simulados vienen del Excel de referencia. Reemplácelos en
-            Insumos antes de cotizar.
+            Antes de cotizar, reemplace en Insumos los precios marcados como simulados y complete los
+            que están por cotizar.
           </p>
         }
       </div>
@@ -97,7 +97,9 @@ import { coincide, enArbol, type Especialidad, importe, type PartidaResumen } fr
                   <td>{{ p.unidad.codigo }}</td>
                   @if (conPrecios) {
                     <td class="text-right tabular-nums">
-                      @if (p.simulado) {
+                      @if (p.porCotizar) {
+                        <span class="mr-3 text-xs text-aviso">por cotizar</span>
+                      } @else if (p.simulado) {
                         <span class="mr-3 text-xs text-tenue">simulado</span>
                       }
                       {{ importe(p.precioUnitario) }}
@@ -131,7 +133,7 @@ export class Partidas {
   protected readonly busqueda = signal('');
   protected readonly inactivas = signal(false);
   protected readonly cerradas = signal<string[]>([]);
-  protected readonly haySimulados = computed(() => this.partidas().some((p) => p.simulado));
+  protected readonly porRevisar = computed(() => this.partidas().some((p) => p.simulado || p.porCotizar));
 
   protected readonly grupos = computed(() => {
     const busqueda = this.busqueda();

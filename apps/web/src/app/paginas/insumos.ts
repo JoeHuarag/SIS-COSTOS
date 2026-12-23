@@ -19,6 +19,7 @@ import {
   normalizarDecimal,
   type Recurso,
   type Unidad,
+  sinPrecio,
 } from '../nucleo/catalogo';
 
 const PRECIO = /^\d{1,10}(\.\d{1,4})?$/;
@@ -254,6 +255,9 @@ class DialogoPrecios {
       <mat-checkbox [ngModel]="soloSimulados()" (ngModelChange)="soloSimulados.set($event)">
         Solo simulados ({{ simulados() }})
       </mat-checkbox>
+      <mat-checkbox [ngModel]="soloPorCotizar()" (ngModelChange)="soloPorCotizar.set($event)">
+        Solo por cotizar ({{ porCotizar() }})
+      </mat-checkbox>
       <mat-checkbox [ngModel]="inactivos()" (ngModelChange)="inactivos.set($event)">
         Mostrar desactivados
       </mat-checkbox>
@@ -297,7 +301,9 @@ class DialogoPrecios {
                 }
               </td>
               <td>
-                @if (r.simulado) {
+                @if (sinPrecio(r)) {
+                  <span class="text-aviso">Por cotizar</span>
+                } @else if (r.simulado) {
                   <span class="text-tenue">Simulado</span>
                 } @else {
                   {{ r.proveedor }} {{ r.fuente }}
@@ -342,14 +348,18 @@ export class Insumos {
   protected readonly busqueda = signal('');
   protected readonly tipo = signal<TipoRecurso | null>(null);
   protected readonly soloSimulados = signal(false);
+  protected readonly soloPorCotizar = signal(false);
+  protected readonly sinPrecio = sinPrecio;
   protected readonly inactivos = signal(false);
   protected readonly simulados = computed(() => this.recursos().filter((r) => r.simulado).length);
+  protected readonly porCotizar = computed(() => this.recursos().filter(sinPrecio).length);
   protected readonly visibles = computed(() =>
     this.recursos().filter(
       (r) =>
         (this.inactivos() || r.activo) &&
         (!this.tipo() || r.tipo === this.tipo()) &&
         (!this.soloSimulados() || r.simulado) &&
+        (!this.soloPorCotizar() || sinPrecio(r)) &&
         coincide(`${r.nombre} ${r.proveedor ?? ''}`, this.busqueda()),
     ),
   );
@@ -394,7 +404,7 @@ export class Insumos {
         ...cuerpoDe(r),
         precio,
         simulado: false,
-        fuente: r.simulado ? null : r.fuente,
+        fuente: null,
       });
       this.reemplazar(nuevo);
       this.api.avisar(
