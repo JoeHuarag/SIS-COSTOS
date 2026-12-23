@@ -502,58 +502,78 @@ describe('cotizaciones', () => {
     expect((await admin.api('POST', 'clientes', { nombre: 'Dos', documento: '12345678' })).status).toBe(400);
   });
 
-  it('una cotización nueva reproduce el Excel: 3 pisos de 100 m²', () => {
+  it('una cotización nueva usa el catálogo maestro: 3 pisos de 100 m²', () => {
     expect(base.numero).toMatch(/^COT-\d{4}-\d{4}$/);
-    expect(base.partidas.filter((p) => p.incluida)).toHaveLength(40);
-    expect(base.calculo).toMatchObject({ costoDirecto: '371585.64', total: '517395.84', porM2: '1724.65' });
+    expect(base.partidas.filter((p) => p.incluida)).toHaveLength(41);
+    expect(base.calculo).toMatchObject({ costoDirecto: '393157.73', total: '547432.82', porM2: '1824.78' });
+  });
+
+  it('si falta cotizar un insumo entra la partida anterior, y al completarlo la nueva', async () => {
+    const seccionDe = (c: Cotizacion, codigo: string) =>
+      c.secciones.find((s) => s.id === c.partidas.find((p) => p.codigo === codigo)?.seccionId)?.codigo;
+    expect(seccionDe(base, '16.01')).toBe('CM03.07');
+    expect(seccionDe(base, 'CM03.07.07')).toBeUndefined();
+    type R = Record<string, unknown> & { id: string; nombre: string; version: number };
+    const poner = async (precio: string) => {
+      const r = (await admin.json<R[]>('recursos')).find((x) => x.nombre.startsWith('Materiales: Ventana corrediza'))!;
+      const { tipo, nombre, unidadId, activo, version } = r;
+      const cuerpoR = { tipo, nombre, unidadId, activo, version, simulado: false, precio };
+      expect((await admin.api('PUT', `recursos/${r.id}`, cuerpoR)).status).toBe(200);
+    };
+    await poner('300');
+    const c = await crear(['100', '100', '100']);
+    await poner('0');
+    expect(seccionDe(c, 'CM03.07.07')).toBe('CM03.07');
+    expect(seccionDe(c, '16.01')).toBeUndefined();
+    expect(c.partidas.find((p) => p.codigo === 'CM03.07.07')!.incluida).toBe(true);
   });
 
   it('guarda metrado y precio manuales, y recalcula en el servidor', async () => {
     const c = await guardar(base, {
-      partidas: cambiar(base, 'Concreto en zapatas', { metradoManual: '12.5', precioManual: '450' }),
+      partidas: cambiar(base, "Concreto en zapatas, f'c 210", { metradoManual: '12.5', precioManual: '450' }),
     });
-    const { id } = partida(c, 'Concreto en zapatas');
+    const { id } = partida(c, "Concreto en zapatas, f'c 210");
     expect(c.calculo.partidas[id]).toMatchObject({ metrado: '12.500', precioUnitario: '450.00', parcial: '5625.00' });
-    expect(c.calculo.costoDirecto).toBe('377210.64');
-    base = await guardar(c, { partidas: cambiar(c, 'Concreto en zapatas', { metradoManual: null, precioManual: null }) });
-    expect(base.calculo.total).toBe('517395.84');
+    expect(c.calculo.costoDirecto).toBe('398782.73');
+    base = await guardar(c, { partidas: cambiar(c, "Concreto en zapatas, f'c 210", { metradoManual: null, precioManual: null }) });
+    expect(base.calculo.total).toBe('547432.82');
   });
 
   it('apagar Arquitectura apaga sus subespecialidades', async () => {
-    const arquitectura = base.secciones.find((x) => x.codigo === '10')!;
+    const arquitectura = base.secciones.find((x) => x.codigo === 'CM03')!;
     const antes = base.calculo.secciones[arquitectura.id]!.total;
     const c = await guardar(base, {
       secciones: base.secciones.map(({ id, incluida }) => ({ id, incluida: id === arquitectura.id ? false : incluida })),
     });
-    expect(Number(c.calculo.costoDirecto)).toBeCloseTo(371585.64 - Number(antes), 2);
+    expect(Number(c.calculo.costoDirecto)).toBeCloseTo(393157.73 - Number(antes), 2);
     base = await guardar(c, { secciones: base.secciones.map(({ id }) => ({ id, incluida: true })) });
   });
 
   it('cambiar el catálogo no altera la cotización hasta que se pide', async () => {
     type R = Record<string, unknown> & { id: string; nombre: string; version: number; precio: string };
-    const acero = (await admin.json<R[]>('recursos')).find((r) => r.nombre === 'Acero')!;
+    const acero = (await admin.json<R[]>('recursos')).find((r) => r.nombre === 'Acero corrugado grado 60')!;
     const { tipo, nombre, unidadId, activo } = acero;
     const nuevo = String(Number(acero.precio) + 1);
     const poner = async (precio: string, version: number) =>
       (await (
-        await admin.api('PUT', `recursos/${acero.id}`, { tipo, nombre, unidadId, activo, simulado: true, precio, version })
+        await admin.api('PUT', `recursos/${acero.id}`, { tipo, nombre, unidadId, activo, simulado: false, precio, version })
       ).json()) as R;
     const editado = await poner(nuevo, acero.version);
 
-    expect((await admin.json<Cotizacion>(`cotizaciones/${base.id}`)).calculo.total).toBe('517395.84');
+    expect((await admin.json<Cotizacion>(`cotizaciones/${base.id}`)).calculo.total).toBe('547432.82');
     const vista = await admin.json<{ antes: string; despues: string; partidas: { nombre: string }[] }>(
       `cotizaciones/${base.id}/actualizacion`,
     );
-    expect(vista.antes).toBe('517395.84');
+    expect(vista.antes).toBe('547432.82');
     const afectadas = vista.partidas.map((p) => p.nombre);
-    expect(afectadas).toContain('Acero de refuerzo');
-    expect(afectadas).not.toContain('Solado');
+    expect(afectadas).toContain('Acero corrugado fy = 4,200 kg/cm², grado 60');
+    expect(afectadas).not.toContain('Solado, mezcla 1:12, e = 4"');
 
     const copia = (await (await admin.api('POST', `cotizaciones/${base.id}/duplicar`)).json()) as Cotizacion;
-    expect(copia.calculo.total).toBe('517395.84');
+    expect(copia.calculo.total).toBe('547432.82');
     const r = await admin.api('POST', `cotizaciones/${copia.id}/actualizacion`, { version: copia.version });
     expect(((await r.json()) as Cotizacion).calculo.total).toBe(vista.despues);
-    expect((await admin.json<Cotizacion>(`cotizaciones/${base.id}`)).calculo.total).toBe('517395.84');
+    expect((await admin.json<Cotizacion>(`cotizaciones/${base.id}`)).calculo.total).toBe('547432.82');
     await poner(acero.precio, editado.version);
     const repuesto = await admin.json<{ partidas: unknown[] }>(`cotizaciones/${base.id}/actualizacion`);
     expect(repuesto.partidas).toHaveLength(0);
@@ -569,25 +589,23 @@ describe('cotizaciones', () => {
     expect(gas.codigo).toBe('20.X1');
     expect(c.calculo.partidas[gas.id]!.parcial).toBe('3001.00');
 
-    const muro = partida(base, 'Muro de ladrillo de soga');
+    const muro = partida(base, 'Muro de soga, ladrillo King Kong 18 huecos, mortero 1:4');
     r = await admin.api('POST', `cotizaciones/${base.id}/partidas`, { version: c.version, catalogoId: muro.origenId });
     c = (await r.json()) as Cotizacion;
     expect(c.partidas.filter((p) => p.origenId === muro.origenId)).toHaveLength(2);
-    // El catálogo maestro no entra solo: se agrega partida por partida.
-    const maestra = (await admin.json<{ id: string; codigo: string }[]>('partidas')).find((p) => p.codigo === 'CM02.03.01')!;
-    expect(base.partidas.some((p) => p.codigo.startsWith('CM'))).toBe(false);
+    const maestra = (await admin.json<{ id: string; codigo: string }[]>('partidas')).find((p) => p.codigo === 'CM07.02.06')!;
     r = await admin.api('POST', `cotizaciones/${base.id}/partidas`, { version: c.version, catalogoId: maestra.id });
     c = (await r.json()) as Cotizacion;
-    const zapatas = c.partidas.find((p) => p.codigo === 'CM02.03.01')!;
-    expect(c.calculo.partidas[zapatas.id]!.precioUnitario).toBe('406.00');
-    const hija = c.secciones.find((x) => x.id === zapatas.seccionId)!;
-    expect(c.secciones.find((x) => x.id === hija.padreId)?.codigo).toBe('CM02');
+    const switch24 = c.partidas.find((p) => p.codigo === 'CM07.02.06')!;
+    expect(c.calculo.partidas[switch24.id]!.precioUnitario).toBe('762.18');
+    const hija = c.secciones.find((x) => x.id === switch24.seccionId)!;
+    expect(c.secciones.find((x) => x.id === hija.padreId)?.codigo).toBe('CM07');
     for (const p of c.partidas.filter((x) => !base.partidas.some((y) => y.id === x.id))) {
       r = await admin.api('DELETE', `cotizaciones/${base.id}/partidas/${p.id}?version=${c.version}`);
       expect(r.status).toBe(200);
       c = (await r.json()) as Cotizacion;
     }
-    expect(c.calculo.total).toBe('517395.84');
+    expect(c.calculo.total).toBe('547432.82');
     base = c;
   });
 
@@ -613,8 +631,8 @@ describe('cotizaciones', () => {
       [{ margenes: { ...base.margenes, igv: '101' } }, 400],
       [{ margenes: { ...base.margenes, descuentoModo: 'PORCENTAJE', descuento: '101' } }, 400],
       [{ margenes: { ...base.margenes, descuentoModo: 'MONTO', descuento: '99999999' } }, 400],
-      [{ partidas: cambiar(base, 'Solado', { metradoManual: '-1' }) }, 400],
-      [{ partidas: cambiar(base, 'Solado', { metradoManual: '1.0001' }) }, 400],
+      [{ partidas: cambiar(base, 'Solado, mezcla 1:12, e = 4"', { metradoManual: '-1' }) }, 400],
+      [{ partidas: cambiar(base, 'Solado, mezcla 1:12, e = 4"', { metradoManual: '1.0001' }) }, 400],
       [{ partidas: cuerpo(otra).partidas }, 404],
       [{ secciones: cuerpo(otra).secciones }, 404],
       [{ total: '1' }, 400],
@@ -639,7 +657,7 @@ describe('cotizaciones', () => {
     const { navegador } = await crearUsuario(rol('supervisor').id, 'supervisor-cot');
     const c = await navegador.json<Cotizacion>(`cotizaciones/${base.id}`);
     expect(c.margenes).toBeNull();
-    expect(c.calculo.costoDirecto).toBe('371585.64');
+    expect(c.calculo.costoDirecto).toBe('393157.73');
     for (const k of ['total', 'utilidad', 'gastosGenerales', 'subtotal', 'igv', 'porM2']) expect(c.calculo).not.toHaveProperty(k);
     expect((await navegador.json<{ total: unknown }[]>('cotizaciones'))[0]!.total).toBeNull();
     expect((await navegador.api('PUT', `cotizaciones/${base.id}`, cuerpo(c, { margenes: undefined }))).status).toBe(403);
@@ -657,7 +675,7 @@ describe('cotizaciones', () => {
     expect((await navegador.api('PUT', `cotizaciones/${base.id}`, cuerpo(base))).status).toBe(403);
     const ok = await navegador.api('PUT', `cotizaciones/${base.id}`, cuerpo(base, { margenes: undefined }));
     expect(ok.status).toBe(200);
-    expect((await admin.json<Cotizacion>(`cotizaciones/${base.id}`)).calculo.total).toBe('517395.84');
+    expect((await admin.json<Cotizacion>(`cotizaciones/${base.id}`)).calculo.total).toBe('547432.82');
   });
 });
 

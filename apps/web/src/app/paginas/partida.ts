@@ -223,6 +223,20 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
               >{{ b.activo ? 'Partida activa' : 'Partida desactivada' }}</mat-slide-toggle
             >
           }
+          @if (relacion(); as r) {
+            @if (r.sustituyeA?.length) {
+              <p class="mt-3 text-tenue md:col-span-6">
+                En las cotizaciones nuevas reemplaza a {{ lista(r.sustituyeA) }}. Mientras falte cotizar un
+                insumo, entra la anterior.
+              </p>
+            }
+            @if (r.sustituidaPor?.length) {
+              <p class="mt-3 text-tenue md:col-span-6">
+                En las cotizaciones nuevas la reemplaza {{ lista(r.sustituidaPor) }}. Esta entra solo mientras
+                falte cotizar un insumo de la nueva.
+              </p>
+            }
+          }
         </fieldset>
 
         <h2 class="mt-7 text-lg font-semibold">Análisis de precio unitario</h2>
@@ -409,6 +423,9 @@ export class PartidaPagina implements ConCambios {
   private readonly recursos = signal<Recurso[]>([]);
   protected readonly jornada = signal('8');
   protected readonly borrador = signal<Borrador>(VACIO);
+  protected readonly relacion = signal<PartidaDetalle | null>(null);
+  protected readonly lista = (l: PartidaDetalle['sustituyeA']) =>
+    l?.map((p) => `${p.codigo} ${p.nombre}`).join(' y ');
   protected readonly listo = signal(false);
   protected readonly sucio = signal(false);
   protected readonly guardando = signal(false);
@@ -466,6 +483,7 @@ export class PartidaPagina implements ConCambios {
       this.recursos.set(recursos);
       this.jornada.set(partida?.horasJornada ?? empresa?.horasJornada ?? '8');
       this.mostrar(partida);
+      this.relacion.set(id === 'nueva' ? null : partida);
       if (partida && id === 'nueva') {
         this.borrador.update((b) => ({ ...b, codigo: '', nombre: `${b.nombre} (copia)`, activo: true, sugerida: false }));
         this.sucio.set(true);

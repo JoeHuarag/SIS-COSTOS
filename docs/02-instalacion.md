@@ -46,7 +46,7 @@ La instalación trae dos catálogos que conviven:
 
 | Catálogo | Códigos | Contenido |
 |---|---|---|
-| Excel de referencia | `01.01` a `27` | 67 partidas con precios **simulados**. Son las que se estiman por área |
+| Excel de referencia | `01.01` a `27` | 67 partidas con precios **simulados**. Entran solo donde al maestro le falta un precio |
 | Maestro | `CM01.01.01` en adelante | 369 partidas para Lima y Callao, sin IGV, consultadas el 23/12/2026 |
 
 En el catálogo maestro:
@@ -54,7 +54,8 @@ En el catálogo maestro:
 - La mano de obra es la oficial de CAPECO-FTCCP y vence el **31/12/2026**. Al publicarse la tabla nueva, cambie el precio de *Operario*, *Oficial* y *Peón* en *Insumos* y se recalculan todas sus partidas.
 - Los materiales tienen precio comercial y cada insumo indica su fuente. Los rendimientos, cuadrillas y consumos son criterio técnico: valídelos con su experiencia.
 - 156 partidas tienen precio completo. Las otras 213 dicen **por cotizar**: les falta el precio de algún material, equipo o servicio, que aparece con S/ 0.00. En *Insumos*, marque *Solo por cotizar* para ver la lista y escriba los precios.
-- No entra solo en las cotizaciones: use *Agregar partida*, *Del catálogo*. La cotización avisa si una partida incluida está incompleta.
+- La estimación por área usa este catálogo. Si a una partida le falta un precio, entra en su lugar la del Excel; al completarlo, las cotizaciones nuevas ya usan la del maestro. Cada partida muestra a cuál reemplaza.
+- El resto se agrega con *Agregar partida*, *Del catálogo*. La cotización avisa si una partida incluida está incompleta.
 
 
 - **Insumos:** escriba el precio en la tabla y pulse Enter. Se quita la marca de simulado y se recalculan las partidas que lo usan. El precio anterior queda en *Historial de precios*.
@@ -74,7 +75,7 @@ El desperdicio aumenta el consumo. Las horas por jornada se cambian en *Empresa*
 ## Cotizaciones
 
 1. En *Cotizaciones*, pulse *Nueva cotización*. Desde ahí también puede crear el proyecto y el cliente.
-2. Indique los pisos y el área. El sistema estima los metrados con las reglas del Excel y enciende las 40 partidas que este cotiza. Las demás se ven con *Mostrar partidas no incluidas*.
+2. Indique los pisos y el área. El sistema estima los metrados con las reglas del Excel y enciende 41 partidas, el mismo alcance que cotiza el Excel. Las demás se ven con *Mostrar partidas no incluidas*.
 3. Encienda o apague especialidades y partidas. Apagar *Arquitectura* apaga también sus subespecialidades.
 4. Escriba encima del metrado o del precio para reemplazarlos. Queda la marca *manual*: púlsela, o borre la celda, para volver al valor calculado.
 5. Ajuste gastos generales, utilidad, descuento e IGV en *Totales* y pulse *Guardar*.

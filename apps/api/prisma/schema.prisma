@@ -227,6 +227,8 @@ model Partida {
   cantidadBase   Decimal?       @map("cantidad_base") @db.Decimal(14, 4)
   /// Entra encendida en las cotizaciones nuevas.
   sugerida       Boolean        @default(false)
+  /// Partidas a las que sustituye en las cotizaciones nuevas, si no le falta ningún precio.
+  reemplaza      String[]       @default([]) @db.Uuid
   activo         Boolean        @default(true)
   version        Int            @default(1)
   creadoEn       DateTime       @default(now()) @map("creado_en") @db.Timestamptz(3)

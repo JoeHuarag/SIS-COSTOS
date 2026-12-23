@@ -62,6 +62,9 @@ export interface PartidaDetalle extends PartidaResumen {
   metodo: MetodoMetrado | null;
   cantidadBase: string | null;
   sugerida: boolean;
+  /** Solo al consultar una partida. */
+  sustituyeA?: { id: string; codigo: string; nombre: string }[];
+  sustituidaPor?: { id: string; codigo: string; nombre: string }[];
   version: number;
   horasJornada: string;
   porTipo: ResultadoApu['porTipo'];

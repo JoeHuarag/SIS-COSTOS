@@ -150,9 +150,15 @@ export class PartidasServicio {
   }
 
   detalle(s: SesionActiva, id: string) {
-    return this.bd.con(s, async (tx) =>
-      this.presentar(await this.obtener(tx, id), await this.jornada(tx, s), s, true),
-    );
+    return this.bd.con(s, async (tx) => {
+      const p = await this.obtener(tx, id);
+      const resumen = { select: { id: true, codigo: true, nombre: true }, orderBy: { codigo: 'asc' } } as const;
+      return {
+        ...this.presentar(p, await this.jornada(tx, s), s, true),
+        sustituyeA: await tx.partida.findMany({ where: { id: { in: p.reemplaza } }, ...resumen }),
+        sustituidaPor: await tx.partida.findMany({ where: { reemplaza: { has: id }, activo: true }, ...resumen }),
+      };
+    });
   }
 
   private async validar(tx: Tx, dto: CrearPartidaDto) {

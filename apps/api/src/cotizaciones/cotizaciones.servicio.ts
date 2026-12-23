@@ -19,6 +19,7 @@ import { Bd, type Tx } from '../comun/bd.js';
 import { exigirVersion } from '../comun/errores-version.js';
 import { Prisma } from '../generado/prisma/client.js';
 import { type ApuCopiado, firmaApu, leerCatalogo } from './copia.js';
+import { elegirPartidas } from './estimacion.js';
 import type {
   AgregarPartidaDto,
   CrearCotizacionDto,
@@ -203,10 +204,10 @@ export class CotizacionesServicio {
       const id = randomUUID();
       const seccionDe = new Map(especialidades.map((e) => [e.id, randomUUID()]));
       // Solo las que se estiman por área o se sugieren. Las demás se agregan desde el catálogo.
-      const catalogo = (
-        await leerCatalogo(tx, { activo: true, OR: [{ metodo: { not: null } }, { sugerida: true }] })
-      ).filter((p) =>
-        seccionDe.has(p.especialidadId),
+      const catalogo = elegirPartidas(
+        (
+          await leerCatalogo(tx, { activo: true, OR: [{ metodo: { not: null } }, { sugerida: true }] })
+        ).filter((p) => seccionDe.has(p.especialidadId)),
       );
       await tx.cotizacion.create({
         data: {

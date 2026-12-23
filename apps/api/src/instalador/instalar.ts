@@ -11,6 +11,7 @@ import { ROL_ADMINISTRADOR, ROLES_INICIALES } from '../comun/permisos.js';
 import { PrismaClient } from '../generado/prisma/client.js';
 import { cargarCatalogo, cargarMetrados, sumarPermisos } from './catalogo.js';
 import { cargarMaestro } from './maestro.js';
+import { reemplazarExcel } from './reemplazos.js';
 
 function env(nombre: string): string {
   const v = process.env[nombre]?.trim();
@@ -97,6 +98,11 @@ try {
         await cargarMaestro(tx, EMPRESA_INICIAL);
         await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 4 } });
         console.log('Catálogo maestro cargado.');
+      }
+      if (versionDatos < 5) {
+        await reemplazarExcel(tx);
+        await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 5 } });
+        console.log('Estimación por área con el catálogo maestro.');
       }
     },
     { timeout: 60_000 },
