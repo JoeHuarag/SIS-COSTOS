@@ -12,7 +12,22 @@ const ACCIONES: Record<string, string> = {
   'rol.crear': 'Creó un rol',
   'rol.editar': 'Editó un rol',
   'rol.eliminar': 'Eliminó un rol',
+  'unidad.crear': 'Creó una unidad',
+  'unidad.editar': 'Editó una unidad',
+  'unidad.eliminar': 'Eliminó una unidad',
+  'especialidad.crear': 'Creó una especialidad',
+  'especialidad.editar': 'Editó una especialidad',
+  'especialidad.duplicar': 'Duplicó una especialidad',
+  'especialidad.ordenar': 'Reordenó las especialidades',
+  'recurso.crear': 'Creó un insumo',
+  'recurso.editar': 'Editó un insumo',
+  'partida.crear': 'Creó una partida',
+  'partida.editar': 'Editó una partida',
 };
+
+/** En una edición, de qué registro se trata. */
+const sujetoDe = (r: Record<string, unknown> | null) =>
+  [r?.['codigo'], r?.['nombre'] ?? r?.['nombres']].filter(Boolean).join(' ');
 
 @Component({
   selector: 'cc-historial',
@@ -34,7 +49,12 @@ const ACCIONES: Record<string, string> = {
             <tr class="align-top">
               <td class="whitespace-nowrap">{{ r.creadoEn | date: 'dd/MM/yyyy HH:mm' }}</td>
               <td>{{ r.usuario }}</td>
-              <td>{{ r.accion }}</td>
+              <td>
+                {{ r.accion }}
+                @if (r.sujeto) {
+                  <div class="text-tenue">{{ r.sujeto }}</div>
+                }
+              </td>
               <td>
                 @for (c of r.cambios; track c.campo) {
                   <div>
@@ -71,6 +91,7 @@ export class Historial {
   protected readonly filas = signal<
     (Omit<RegistroHistorial, 'anterior' | 'nuevo'> & {
       cambios: ReturnType<typeof describirCambios>;
+      sujeto: string;
     })[]
   >([]);
 
@@ -92,6 +113,7 @@ export class Historial {
           ...x,
           accion: ACCIONES[x.accion] ?? x.accion,
           cambios: describirCambios(anterior, nuevo),
+          sujeto: sujetoDe(anterior),
         })),
       ]);
     } catch (e) {

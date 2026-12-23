@@ -3,9 +3,12 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
-RUN npm ci --workspace apps/api --no-fund --no-audit
+COPY packages/motor-calculo/package.json packages/motor-calculo/
+RUN npm ci --workspace apps/api --workspace packages/motor-calculo --no-fund --no-audit
 
 FROM dependencias AS compilacion
+COPY packages packages
+RUN npm run preparar
 COPY apps/api apps/api
 RUN npm run build --workspace apps/api
 
@@ -21,7 +24,9 @@ ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
-RUN npm ci --workspace apps/api --omit=dev --no-fund --no-audit && npm cache clean --force
+COPY packages/motor-calculo/package.json packages/motor-calculo/
+RUN npm ci --workspace apps/api --workspace packages/motor-calculo --omit=dev --no-fund --no-audit && npm cache clean --force
+COPY --from=compilacion /app/packages/motor-calculo/dist packages/motor-calculo/dist
 COPY --from=compilacion /app/apps/api/dist apps/api/dist
 WORKDIR /app/apps/api
 USER node

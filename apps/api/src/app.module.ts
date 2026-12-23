@@ -6,6 +6,10 @@ import { GuardiaAcceso } from './auth/guardia.js';
 import { KeycloakAdmin } from './auth/keycloak-admin.js';
 import { Oidc } from './auth/oidc.js';
 import { AlmacenSesiones } from './auth/sesion.js';
+import { EspecialidadesController, EspecialidadesServicio } from './catalogo/especialidades.controller.js';
+import { PartidasController, PartidasServicio } from './catalogo/partidas.controller.js';
+import { RecursosController, RecursosServicio } from './catalogo/recursos.controller.js';
+import { UnidadesController, UnidadesServicio } from './catalogo/unidades.controller.js';
 import { Bd } from './comun/bd.js';
 import { FiltroPrisma } from './comun/errores.js';
 import { CONFIG, leerConfig } from './config.js';
@@ -22,6 +26,10 @@ import { UsuariosController, UsuariosServicio } from './usuarios/usuarios.contro
     RolesController,
     AuditoriaController,
     SaludController,
+    UnidadesController,
+    EspecialidadesController,
+    RecursosController,
+    PartidasController,
   ],
   providers: [
     { provide: CONFIG, useFactory: leerConfig },
@@ -34,6 +42,10 @@ import { UsuariosController, UsuariosServicio } from './usuarios/usuarios.contro
     EmpresaServicio,
     RolesServicio,
     UsuariosServicio,
+    UnidadesServicio,
+    EspecialidadesServicio,
+    RecursosServicio,
+    PartidasServicio,
   ],
 })
 export class AppModule {}

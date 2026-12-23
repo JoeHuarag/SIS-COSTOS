@@ -26,6 +26,7 @@ export interface Empresa {
   igv: string;
   gastosGenerales: string;
   utilidad: string;
+  horasJornada: string;
   version: number;
 }
 export interface Rol {

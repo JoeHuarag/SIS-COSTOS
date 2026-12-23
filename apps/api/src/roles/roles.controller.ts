@@ -14,17 +14,17 @@ import {
   Put,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
 import { ArrayUnique, IsIn, IsInt, IsOptional, IsString, Length, MaxLength, Min } from 'class-validator';
 import { randomUUID } from 'node:crypto';
 import { Requiere } from '../auth/guardia.js';
 import { Sesion, type SesionActiva } from '../auth/sesion.js';
 import { auditar } from '../comun/auditar.js';
 import { Bd } from '../comun/bd.js';
+import { Recortar } from '../comun/dto.js';
 import { CODIGOS_PERMISO, PERMISOS, puedeOtorgar, ROL_ADMINISTRADOR } from '../comun/permisos.js';
 
 export class CrearRolDto {
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @Recortar()
   @IsString()
   @Length(2, 80)
   nombre: string;

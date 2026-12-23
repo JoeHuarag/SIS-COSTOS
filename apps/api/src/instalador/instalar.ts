@@ -9,6 +9,7 @@ import { KeycloakAdmin } from '../auth/keycloak-admin.js';
 import { fijarContexto } from '../comun/bd.js';
 import { ROL_ADMINISTRADOR, ROLES_INICIALES } from '../comun/permisos.js';
 import { PrismaClient } from '../generado/prisma/client.js';
+import { cargarCatalogo, sumarPermisos } from './catalogo.js';
 
 function env(nombre: string): string {
   const v = process.env[nombre]?.trim();
@@ -69,6 +70,25 @@ try {
     });
     console.log(`Empresa y administrador creados: ${persona.correo}`);
   }
+
+  // Datos que agrega cada versión del sistema. Cada paso se aplica una sola
+  // vez y en la misma transacción que deja constancia de él.
+  await prisma.$transaction(
+    async (tx) => {
+      await fijarContexto(tx, { empresaId: EMPRESA_INICIAL });
+      const { versionDatos } = await tx.empresa.findUniqueOrThrow({
+        where: { id: EMPRESA_INICIAL },
+        select: { versionDatos: true },
+      });
+      if (versionDatos < 2) {
+        await sumarPermisos(tx, ['catalogo', 'precios']);
+        await cargarCatalogo(tx, EMPRESA_INICIAL);
+        await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 2 } });
+        console.log('Catálogo inicial cargado.');
+      }
+    },
+    { timeout: 60_000 },
+  );
 } finally {
   await prisma.$disconnect();
 }

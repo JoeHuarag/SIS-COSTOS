@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import { Api, type Empresa, Sesion, type Usuario } from '../nucleo/api';
+import type { Recurso } from '../nucleo/catalogo';
 
 @Component({
   selector: 'cc-inicio',
@@ -38,11 +39,14 @@ export class Inicio {
   private readonly sesion = inject(Sesion);
   private readonly empresa = signal<Empresa | null>(null);
   private readonly usuarios = signal<Usuario[] | null>(null);
+  private readonly recursos = signal<Recurso[] | null>(null);
   protected readonly nombre = computed(() => this.sesion.datos()?.usuario.nombre.split(' ')[0]);
 
   protected readonly pasos = computed(() => {
     const e = this.empresa();
     const u = this.usuarios();
+    const r = this.recursos();
+    const simulados = r?.filter((x) => x.simulado && x.activo).length ?? 0;
     return [
       ...(e
         ? [
@@ -64,6 +68,18 @@ export class Inicio {
             },
           ]
         : []),
+      ...(r
+        ? [
+            {
+              ruta: '/insumos',
+              nombre: 'Precios de los insumos',
+              detalle: simulados
+                ? `${simulados} de ${r.length} insumos tienen precio simulado. Reemplácelos por los de sus proveedores.`
+                : 'Todos los insumos tienen un precio propio.',
+              listo: !simulados,
+            },
+          ]
+        : []),
     ];
   });
 
@@ -75,6 +91,7 @@ export class Inicio {
     try {
       if (this.sesion.puede('empresa.editar')) this.empresa.set(await this.api.leer('empresa'));
       if (this.sesion.puede('usuarios.crear')) this.usuarios.set(await this.api.leer('usuarios'));
+      if (this.sesion.puede('precios.editar')) this.recursos.set(await this.api.leer('recursos'));
     } catch (e) {
       this.api.avisarError(e);
     }

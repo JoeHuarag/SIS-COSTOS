@@ -1,4 +1,5 @@
 const NOMBRES: Record<string, string> = {
+  codigo: 'Código',
   razonSocial: 'Razón social',
   ruc: 'RUC',
   direccion: 'Dirección',
@@ -17,6 +18,21 @@ const NOMBRES: Record<string, string> = {
   rol: 'Rol',
   activo: 'Activo',
   dobleFactor: 'Doble factor',
+  horasJornada: 'Horas por jornada',
+  tipo: 'Tipo',
+  especialidad: 'Especialidad',
+  especificacion: 'Especificación',
+  unidad: 'Unidad',
+  precio: 'Precio',
+  proveedor: 'Proveedor',
+  fuente: 'Fuente',
+  ubicacion: 'Ubicación',
+  simulado: 'Precio simulado',
+  rendimiento: 'Rendimiento',
+  lineas: 'APU',
+  precioUnitario: 'Precio unitario',
+  origen: 'Copiada de',
+  partidas: 'Partidas',
 };
 
 const texto = (v: unknown): string => {

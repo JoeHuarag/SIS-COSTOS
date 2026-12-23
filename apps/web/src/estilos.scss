@@ -96,3 +96,24 @@ body {
 mat-form-field {
   width: 100%;
 }
+
+// Celda editable: parece texto hasta que se apunta o se enfoca.
+.celda {
+  padding: 5px 8px;
+  border: 1px solid var(--cc-linea);
+  border-radius: 6px;
+  background: var(--cc-fondo);
+  color: var(--cc-texto);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+
+  &:hover:not(:disabled) {
+    border-color: var(--cc-tenue);
+  }
+  &:disabled {
+    border-color: transparent;
+    background: transparent;
+    color: inherit;
+    opacity: 1;
+  }
+}

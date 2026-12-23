@@ -10,10 +10,16 @@ Sistema de cotizaciones, metrados y presupuestos de edificaciones. Uso interno e
 | Parte | Contenido | Estado |
 |---|---|---|
 | 1 | Base: acceso, empresa, usuarios, roles, historial | Lista para probar |
-| 2 | Catálogo, insumos y APU | Pendiente |
+| 2 | Catálogo, insumos y APU | Lista para probar |
 | 3 | Cotización y estimación por área | Pendiente |
 | 4 | Visita del inspector | Pendiente |
 | 5 | Versiones, aprobación, Excel y PDF | Pendiente |
+
+## Estructura
+
+- `packages/motor-calculo`: fórmulas y redondeo. Lo usan la API, que decide el importe, y la pantalla, que lo anticipa.
+- `apps/api`: servidor y base de datos.
+- `apps/web`: pantallas.
 
 ## Desarrollo
 

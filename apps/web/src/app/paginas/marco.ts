@@ -11,11 +11,24 @@ import { Api, Sesion } from '../nucleo/api';
 import { Tema } from '../nucleo/tema';
 
 const MENU = [
-  { ruta: '/', icono: 'home', nombre: 'Inicio', permiso: null },
-  { ruta: '/empresa', icono: 'business', nombre: 'Empresa', permiso: 'empresa.ver' },
-  { ruta: '/usuarios', icono: 'group', nombre: 'Usuarios', permiso: 'usuarios.ver' },
-  { ruta: '/roles', icono: 'admin_panel_settings', nombre: 'Roles', permiso: 'roles.ver' },
-  { ruta: '/historial', icono: 'history', nombre: 'Historial', permiso: 'auditoria.ver' },
+  { grupo: '', enlaces: [{ ruta: '/', icono: 'home', nombre: 'Inicio', permiso: null }] },
+  {
+    grupo: 'Catálogo',
+    enlaces: [
+      { ruta: '/partidas', icono: 'list_alt', nombre: 'Partidas y APU', permiso: 'catalogo.ver' },
+      { ruta: '/insumos', icono: 'inventory_2', nombre: 'Insumos', permiso: 'precios.ver' },
+      { ruta: '/especialidades', icono: 'category', nombre: 'Especialidades', permiso: 'catalogo.ver' },
+    ],
+  },
+  {
+    grupo: 'Administración',
+    enlaces: [
+      { ruta: '/empresa', icono: 'business', nombre: 'Empresa', permiso: 'empresa.ver' },
+      { ruta: '/usuarios', icono: 'group', nombre: 'Usuarios', permiso: 'usuarios.ver' },
+      { ruta: '/roles', icono: 'admin_panel_settings', nombre: 'Roles', permiso: 'roles.ver' },
+      { ruta: '/historial', icono: 'history', nombre: 'Historial', permiso: 'auditoria.ver' },
+    ],
+  },
 ];
 
 @Component({
@@ -42,17 +55,22 @@ const MENU = [
           <span class="font-semibold tracking-tight text-white">CONSTRUCT COST</span>
         </div>
         <nav aria-label="Principal" class="grid gap-1 px-3 py-2">
-          @for (m of menu(); track m.ruta) {
-            <a
-              [routerLink]="m.ruta"
-              routerLinkActive="elegido"
-              ariaCurrentWhenActive="page"
-              [routerLinkActiveOptions]="{ exact: m.ruta === '/' }"
-              (click)="movil() && abierto.set(false)"
-              class="enlace flex h-11 items-center gap-3 rounded-lg px-3"
-            >
-              <mat-icon aria-hidden="true">{{ m.icono }}</mat-icon>{{ m.nombre }}
-            </a>
+          @for (g of menu(); track g.grupo) {
+            @if (g.grupo) {
+              <h2 class="px-3 pt-4 pb-1 text-xs font-semibold text-[#93a9b8]">{{ g.grupo }}</h2>
+            }
+            @for (m of g.enlaces; track m.ruta) {
+              <a
+                [routerLink]="m.ruta"
+                routerLinkActive="elegido"
+                ariaCurrentWhenActive="page"
+                [routerLinkActiveOptions]="{ exact: m.ruta === '/' }"
+                (click)="movil() && abierto.set(false)"
+                class="enlace flex h-11 items-center gap-3 rounded-lg px-3"
+              >
+                <mat-icon aria-hidden="true">{{ m.icono }}</mat-icon>{{ m.nombre }}
+              </a>
+            }
           }
         </nav>
       </mat-sidenav>
@@ -135,7 +153,10 @@ export class Marco {
   );
   protected readonly abierto = linkedSignal(() => !this.movil());
   protected readonly menu = computed(() =>
-    MENU.filter((m) => !m.permiso || this.sesion.puede(m.permiso)),
+    MENU.map((g) => ({
+      ...g,
+      enlaces: g.enlaces.filter((m) => !m.permiso || this.sesion.puede(m.permiso)),
+    })).filter((g) => g.enlaces.length),
   );
 
   protected async salir() {

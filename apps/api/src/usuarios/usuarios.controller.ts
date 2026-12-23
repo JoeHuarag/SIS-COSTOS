@@ -23,9 +23,8 @@ import { Sesion, type SesionActiva } from '../auth/sesion.js';
 import { auditar } from '../comun/auditar.js';
 import { Bd, type Tx } from '../comun/bd.js';
 import { claveTemporal } from '../comun/clave.js';
+import { Recortar } from '../comun/dto.js';
 import { puedeOtorgar, ROL_ADMINISTRADOR } from '../comun/permisos.js';
-
-const Recortar = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 
 export class CrearUsuarioDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))

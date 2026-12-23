@@ -12,7 +12,7 @@ import { Reflector } from '@nestjs/core';
 import { ApiForbiddenResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { timingSafeEqual } from 'node:crypto';
 import { Bd } from '../comun/bd.js';
-import type { Permiso } from '../comun/permisos.js';
+import { type Permiso, puedeOtorgar } from '../comun/permisos.js';
 import { CONFIG, type Config } from '../config.js';
 import { AlmacenSesiones, COOKIE_SESION, type PeticionConSesion } from './sesion.js';
 
@@ -20,12 +20,13 @@ const PUBLICO = 'publico';
 const PERMISO = 'permiso';
 
 export const Publico = () => SetMetadata(PUBLICO, true);
-export const SoloSesion = () => SetMetadata(PERMISO, null);
-export const Requiere = (permiso: Permiso) =>
+export const SoloSesion = () => SetMetadata(PERMISO, []);
+/** Exige todos los permisos indicados. */
+export const Requiere = (...permisos: [Permiso, ...Permiso[]]) =>
   applyDecorators(
-    SetMetadata(PERMISO, permiso),
+    SetMetadata(PERMISO, permisos),
     ApiUnauthorizedResponse({ description: 'Sin sesión' }),
-    ApiForbiddenResponse({ description: `Falta el permiso ${permiso}` }),
+    ApiForbiddenResponse({ description: `Requiere: ${permisos.join(', ')}` }),
   );
 
 const iguales = (a: string, b: string) =>
@@ -47,8 +48,8 @@ export class GuardiaAcceso implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const destinos = [ctx.getHandler(), ctx.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(PUBLICO, destinos)) return true;
-    const permiso = this.reflector.getAllAndOverride<Permiso | null>(PERMISO, destinos);
-    if (permiso === undefined) throw new ForbiddenException('Ruta sin permiso declarado');
+    const permisos = this.reflector.getAllAndOverride<Permiso[] | undefined>(PERMISO, destinos);
+    if (!permisos) throw new ForbiddenException('Ruta sin permiso declarado');
 
     const req = ctx.switchToHttp().getRequest<PeticionConSesion>();
     const id = (req.cookies as Record<string, string>)[COOKIE_SESION];
@@ -88,7 +89,7 @@ export class GuardiaAcceso implements CanActivate {
       permisos: m.rol.permisos as Permiso[],
       ip: req.ip,
     };
-    if (permiso && !req.sesion.permisos.includes(permiso))
+    if (!puedeOtorgar(req.sesion.permisos, permisos))
       throw new ForbiddenException('No tiene permiso para esta operación');
     return true;
   }

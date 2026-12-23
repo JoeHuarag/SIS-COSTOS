@@ -19,6 +19,31 @@ export const rutas: Routes = [
         loadComponent: () => import('./paginas/inicio').then((m) => m.Inicio),
       },
       {
+        path: 'partidas',
+        title: 'Partidas · CONSTRUCT COST',
+        canActivate: [conPermiso('catalogo.ver')],
+        loadComponent: () => import('./paginas/partidas').then((m) => m.Partidas),
+      },
+      {
+        path: 'partidas/:id',
+        title: 'Partida · CONSTRUCT COST',
+        canActivate: [conPermiso('precios.ver')],
+        canDeactivate: [sinCambiosPendientes],
+        loadComponent: () => import('./paginas/partida').then((m) => m.PartidaPagina),
+      },
+      {
+        path: 'insumos',
+        title: 'Insumos · CONSTRUCT COST',
+        canActivate: [conPermiso('precios.ver')],
+        loadComponent: () => import('./paginas/insumos').then((m) => m.Insumos),
+      },
+      {
+        path: 'especialidades',
+        title: 'Especialidades · CONSTRUCT COST',
+        canActivate: [conPermiso('catalogo.ver')],
+        loadComponent: () => import('./paginas/especialidades').then((m) => m.Especialidades),
+      },
+      {
         path: 'empresa',
         title: 'Empresa · CONSTRUCT COST',
         canActivate: [conPermiso('empresa.ver')],

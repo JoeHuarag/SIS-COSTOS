@@ -3,7 +3,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
-RUN npm ci --workspace apps/web --no-fund --no-audit
+COPY packages/motor-calculo/package.json packages/motor-calculo/
+RUN npm ci --workspace apps/web --workspace packages/motor-calculo --no-fund --no-audit
+COPY packages packages
+RUN npm run preparar
 COPY apps/web apps/web
 RUN npm run build --workspace apps/web
 

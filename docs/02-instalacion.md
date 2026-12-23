@@ -40,6 +40,24 @@ El sistema arranca solo al abrir Docker Desktop.
 
 **No use `docker compose down -v`: borra todos los datos.**
 
+## Catálogo y APU
+
+La instalación trae las 67 partidas, 47 insumos y 27 especialidades. Los precios vienen del Excel de referencia y están marcados como **simulados**.
+
+- **Insumos:** escriba el precio en la tabla y pulse Enter. Se quita la marca de simulado y se recalculan las partidas que lo usan. El precio anterior queda en *Historial de precios*.
+- **Partidas y APU:** abra una partida para cambiar consumos, desperdicio o rendimiento. El precio unitario cambia mientras escribe y se guarda con *Guardar*.
+- **Especialidades:** se pueden crear, ordenar, desactivar o duplicar con todas sus partidas. Aquí también están las unidades.
+
+Cada insumo del APU se calcula de una de estas formas:
+
+| Cálculo | Valor que se escribe | Consumo por unidad |
+|---|---|---|
+| Cantidad | Consumo directo | Valor |
+| Cuadrilla | Número de trabajadores o equipos | Valor × horas por jornada ÷ rendimiento |
+| % mano de obra | Porcentaje, por ejemplo 3 | Porcentaje del costo de mano de obra |
+
+El desperdicio aumenta el consumo. Las horas por jornada se cambian en *Empresa*.
+
 ## Actualizar
 
 ```bash

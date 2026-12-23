@@ -6,10 +6,12 @@
     "node": ">=22.22.3"
   },
   "workspaces": [
+    "packages/*",
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "preparar": "npm run build --workspace packages/motor-calculo",
+    "build": "npm run preparar && npm run build --workspace apps/api --workspace apps/web",
     "test": "npm test --workspaces --if-present"
   },
   "overrides": {

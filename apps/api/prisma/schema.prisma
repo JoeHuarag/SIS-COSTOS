@@ -9,23 +9,31 @@ datasource db {
 }
 
 model Empresa {
-  id                 String      @id @db.Uuid
-  razonSocial        String      @map("razon_social") @db.VarChar(200)
-  ruc                String?     @unique @db.Char(11)
-  direccion          String?     @db.VarChar(300)
-  representanteLegal String?     @map("representante_legal") @db.VarChar(200)
-  telefono           String?     @db.VarChar(30)
-  correo             String?     @db.VarChar(200)
-  moneda             String      @default("PEN") @db.Char(3)
-  igv                Decimal     @default(18) @db.Decimal(5, 2)
-  gastosGenerales    Decimal     @default(10) @map("gastos_generales") @db.Decimal(5, 2)
-  utilidad           Decimal     @default(8) @db.Decimal(5, 2)
-  version            Int         @default(1)
-  creadoEn           DateTime    @default(now()) @map("creado_en") @db.Timestamptz(3)
-  actualizadoEn      DateTime    @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  id                 String         @id @db.Uuid
+  razonSocial        String         @map("razon_social") @db.VarChar(200)
+  ruc                String?        @unique @db.Char(11)
+  direccion          String?        @db.VarChar(300)
+  representanteLegal String?        @map("representante_legal") @db.VarChar(200)
+  telefono           String?        @db.VarChar(30)
+  correo             String?        @db.VarChar(200)
+  moneda             String         @default("PEN") @db.Char(3)
+  igv                Decimal        @default(18) @db.Decimal(5, 2)
+  gastosGenerales    Decimal        @default(10) @map("gastos_generales") @db.Decimal(5, 2)
+  utilidad           Decimal        @default(8) @db.Decimal(5, 2)
+  /// Horas de trabajo por día: convierte rendimientos en horas-hombre.
+  horasJornada       Decimal        @default(8) @map("horas_jornada") @db.Decimal(4, 2)
+  version            Int            @default(1)
+  /// Último paso de datos aplicado por el instalador.
+  versionDatos       Int            @default(1) @map("version_datos")
+  creadoEn           DateTime       @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn      DateTime       @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   membresias         Membresia[]
   roles              Rol[]
   auditorias         Auditoria[]
+  unidades           Unidad[]
+  especialidades     Especialidad[]
+  recursos           Recurso[]
+  partidas           Partida[]
 
   @@map("empresa")
 }
@@ -101,4 +109,145 @@ model Auditoria {
 
   @@index([empresaId, id(sort: Desc)])
   @@map("auditoria")
+}
+
+model Unidad {
+  id        String    @id @db.Uuid
+  empresaId String    @map("empresa_id") @db.Uuid
+  codigo    String    @db.VarChar(12)
+  nombre    String    @db.VarChar(60)
+  empresa   Empresa   @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  recursos  Recurso[]
+  partidas  Partida[]
+
+  @@unique([id, empresaId])
+  @@unique([empresaId, codigo])
+  @@map("unidad")
+}
+
+model Especialidad {
+  id        String         @id @db.Uuid
+  empresaId String         @map("empresa_id") @db.Uuid
+  padreId   String?        @map("padre_id") @db.Uuid
+  codigo    String         @db.VarChar(12)
+  nombre    String         @db.VarChar(120)
+  orden     Int
+  activo    Boolean        @default(true)
+  version   Int            @default(1)
+  empresa   Empresa        @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  padre     Especialidad?  @relation("jerarquia", fields: [padreId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  hijas     Especialidad[] @relation("jerarquia")
+  partidas  Partida[]
+
+  @@unique([id, empresaId])
+  @@unique([empresaId, codigo])
+  @@index([padreId])
+  @@map("especialidad")
+}
+
+enum TipoRecurso {
+  MATERIAL
+  MANO_OBRA
+  EQUIPO
+  HERRAMIENTA
+  TRANSPORTE
+  SUBCONTRATO
+
+  @@map("tipo_recurso")
+}
+
+enum ModoLinea {
+  CANTIDAD
+  CUADRILLA
+  PORCENTAJE_MO
+
+  @@map("modo_linea")
+}
+
+/// Insumo. Precios en la moneda de la empresa y sin IGV.
+model Recurso {
+  id        String          @id @db.Uuid
+  empresaId String          @map("empresa_id") @db.Uuid
+  tipo      TipoRecurso
+  nombre    String          @db.VarChar(200)
+  unidadId  String          @map("unidad_id") @db.Uuid
+  precio    Decimal         @db.Decimal(14, 4)
+  /// Precio de demostración: no corresponde a una cotización real.
+  simulado  Boolean         @default(false)
+  proveedor String?         @db.VarChar(200)
+  fuente    String?         @db.VarChar(200)
+  ubicacion String?         @db.VarChar(120)
+  precioEn  DateTime        @default(now()) @map("precio_en") @db.Timestamptz(3)
+  activo    Boolean         @default(true)
+  version   Int             @default(1)
+  creadoEn  DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
+  empresa   Empresa         @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  unidad    Unidad          @relation(fields: [unidadId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  historial PrecioRecurso[]
+  lineas    ApuLinea[]
+
+  @@unique([id, empresaId])
+  @@unique([empresaId, tipo, nombre])
+  @@index([unidadId])
+  @@map("recurso")
+}
+
+/// Solo admite inserciones.
+model PrecioRecurso {
+  id        BigInt   @id @default(autoincrement())
+  empresaId String   @map("empresa_id") @db.Uuid
+  recursoId String   @map("recurso_id") @db.Uuid
+  precio    Decimal  @db.Decimal(14, 4)
+  simulado  Boolean
+  proveedor String?  @db.VarChar(200)
+  fuente    String?  @db.VarChar(200)
+  usuario   String   @db.VarChar(200)
+  creadoEn  DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  recurso   Recurso  @relation(fields: [recursoId, empresaId], references: [id, empresaId], onDelete: Restrict)
+
+  @@index([recursoId, id(sort: Desc)])
+  @@map("precio_recurso")
+}
+
+model Partida {
+  id             String       @id @db.Uuid
+  empresaId      String       @map("empresa_id") @db.Uuid
+  especialidadId String       @map("especialidad_id") @db.Uuid
+  codigo         String       @db.VarChar(20)
+  nombre         String       @db.VarChar(200)
+  especificacion String?      @db.VarChar(2000)
+  unidadId       String       @map("unidad_id") @db.Uuid
+  /// Unidades por jornada. Solo lo usan las líneas por cuadrilla.
+  rendimiento    Decimal?     @db.Decimal(14, 4)
+  activo         Boolean      @default(true)
+  version        Int          @default(1)
+  creadoEn       DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn  DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  empresa        Empresa      @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  especialidad   Especialidad @relation(fields: [especialidadId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  unidad         Unidad       @relation(fields: [unidadId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  lineas         ApuLinea[]
+
+  @@unique([id, empresaId])
+  @@unique([empresaId, codigo])
+  @@index([especialidadId])
+  @@index([unidadId])
+  @@map("partida")
+}
+
+model ApuLinea {
+  id          String    @id @db.Uuid
+  empresaId   String    @map("empresa_id") @db.Uuid
+  partidaId   String    @map("partida_id") @db.Uuid
+  recursoId   String    @map("recurso_id") @db.Uuid
+  orden       Int
+  modo        ModoLinea
+  valor       Decimal   @db.Decimal(14, 6)
+  desperdicio Decimal   @default(0) @db.Decimal(5, 2)
+  partida     Partida   @relation(fields: [partidaId, empresaId], references: [id, empresaId], onDelete: Cascade)
+  recurso     Recurso   @relation(fields: [recursoId, empresaId], references: [id, empresaId], onDelete: Restrict)
+
+  @@unique([partidaId, recursoId])
+  @@index([recursoId])
+  @@map("apu_linea")
 }

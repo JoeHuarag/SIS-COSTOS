@@ -1,6 +1,5 @@
-import { Body, ConflictException, Controller, Get, Injectable, Put } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, Injectable, Put } from '@nestjs/common';
 import { ApiConflictResponse, ApiTags } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsIn,
@@ -8,7 +7,6 @@ import {
   IsOptional,
   IsString,
   Length,
-  Matches,
   MaxLength,
   Min,
   Validate,
@@ -19,14 +17,8 @@ import { Requiere } from '../auth/guardia.js';
 import { Sesion, type SesionActiva } from '../auth/sesion.js';
 import { auditar } from '../comun/auditar.js';
 import { Bd } from '../comun/bd.js';
+import { EsDecimal, EsPorcentaje, Recortar, VacioANulo } from '../comun/dto.js';
 import { rucValido } from '../comun/ruc.js';
-
-const Recortar = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
-const VacioANulo = () =>
-  Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value));
-// Texto decimal, nunca número binario: 0 a 100 con hasta dos decimales.
-const PORCENTAJE = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
-const MENSAJE_PORCENTAJE = { message: '$property debe estar entre 0 y 100, con 2 decimales' };
 
 @ValidatorConstraint({ name: 'ruc' })
 class RucValido implements ValidatorConstraintInterface {
@@ -42,9 +34,10 @@ export class EmpresaDto {
   @VacioANulo() @IsOptional() @IsString() @MaxLength(30) telefono?: string | null;
   @VacioANulo() @IsOptional() @IsEmail() @MaxLength(200) correo?: string | null;
   @IsIn(['PEN', 'USD']) moneda: string;
-  @Matches(PORCENTAJE, MENSAJE_PORCENTAJE) igv: string;
-  @Matches(PORCENTAJE, MENSAJE_PORCENTAJE) gastosGenerales: string;
-  @Matches(PORCENTAJE, MENSAJE_PORCENTAJE) utilidad: string;
+  @EsPorcentaje() igv: string;
+  @EsPorcentaje() gastosGenerales: string;
+  @EsPorcentaje() utilidad: string;
+  @EsDecimal(2, 2) horasJornada: string;
   /** Versión leída antes de editar. Si alguien guardó después, se rechaza. */
   @IsInt() @Min(1) version: number;
 }
@@ -58,6 +51,9 @@ export class EmpresaServicio {
   }
 
   actualizar(s: SesionActiva, { version, ...datos }: EmpresaDto) {
+    const horas = Number(datos.horasJornada);
+    if (horas <= 0 || horas > 24)
+      throw new BadRequestException('La jornada debe ser mayor que 0 y hasta 24 horas');
     return this.bd.con(s, async (tx) => {
       const anterior = await tx.empresa.findUniqueOrThrow({ where: { id: s.empresaId } });
       const { count } = await tx.empresa.updateMany({

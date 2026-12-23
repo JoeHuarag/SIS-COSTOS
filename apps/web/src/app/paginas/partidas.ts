@@ -1,0 +1,178 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { RouterLink } from '@angular/router';
+import { Api, Sesion } from '../nucleo/api';
+import { coincide, enArbol, type Especialidad, importe, type PartidaResumen } from '../nucleo/catalogo';
+
+@Component({
+  selector: 'cc-partidas',
+  imports: [
+    FormsModule,
+    MatButtonModule,
+    MatCheckboxModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    RouterLink,
+  ],
+  template: `
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="flex-1">
+        <h1 class="text-2xl font-semibold tracking-tight">Partidas y APU</h1>
+        @if (haySimulados()) {
+          <p class="mt-1 text-tenue">
+            Los precios marcados como simulados vienen del Excel de referencia. Reemplácelos en
+            Insumos antes de cotizar.
+          </p>
+        }
+      </div>
+      @if (sesion.puede('catalogo.editar') && conPrecios) {
+        <a mat-flat-button routerLink="/partidas/nueva"><mat-icon>add</mat-icon>Nueva partida</a>
+      }
+    </div>
+
+    <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
+      <mat-form-field class="max-w-md" subscriptSizing="dynamic">
+        <mat-label>Buscar por código o nombre</mat-label>
+        <input matInput type="search" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" />
+      </mat-form-field>
+      <mat-checkbox [ngModel]="inactivas()" (ngModelChange)="inactivas.set($event)">
+        Mostrar desactivadas
+      </mat-checkbox>
+      <span class="ml-auto flex">
+        <button mat-button (click)="cerradas.set([])">Expandir</button>
+        <button mat-button (click)="contraer()">Contraer</button>
+      </span>
+    </div>
+
+    <div class="panel mt-4 overflow-x-auto">
+      <table class="tabla">
+        <thead>
+          <tr>
+            <th class="w-24">Código</th>
+            <th>Partida</th>
+            <th class="w-20">Unidad</th>
+            @if (conPrecios) {
+              <th class="w-40 text-right!">Precio unitario S/</th>
+            }
+          </tr>
+        </thead>
+        @for (g of grupos(); track g.id) {
+          <tbody>
+            <tr class="bg-acento/8">
+              <td class="py-1! font-semibold">{{ g.codigo }}</td>
+              <td class="py-1!" [attr.colspan]="conPrecios ? 3 : 2">
+                <button
+                  class="flex w-full cursor-pointer items-center gap-2 py-1 text-left font-semibold"
+                  [attr.aria-expanded]="g.abierta"
+                  (click)="alternar(g.id)"
+                >
+                  <mat-icon aria-hidden="true">{{ g.abierta ? 'expand_more' : 'chevron_right' }}</mat-icon>
+                  {{ g.nombre }}
+                  <span class="font-normal text-tenue">{{ g.partidas.length }}</span>
+                </button>
+              </td>
+            </tr>
+            @if (g.abierta) {
+              @for (p of g.partidas; track p.id) {
+                <tr [class.opacity-60]="!p.activo">
+                  <td class="tabular-nums">{{ p.codigo }}</td>
+                  <td>
+                    @if (conPrecios) {
+                      <a class="font-medium text-acento hover:underline" [routerLink]="['/partidas', p.id]">{{
+                        p.nombre
+                      }}</a>
+                    } @else {
+                      <span class="font-medium">{{ p.nombre }}</span>
+                    }
+                    @if (!p.activo) {
+                      <span class="ml-2 text-inactivo">Desactivada</span>
+                    }
+                  </td>
+                  <td>{{ p.unidad.codigo }}</td>
+                  @if (conPrecios) {
+                    <td class="text-right tabular-nums">
+                      @if (p.simulado) {
+                        <span class="mr-3 text-xs text-tenue">simulado</span>
+                      }
+                      {{ importe(p.precioUnitario) }}
+                    </td>
+                  }
+                </tr>
+              }
+            }
+          </tbody>
+        } @empty {
+          <tbody>
+            <tr>
+              <td [attr.colspan]="conPrecios ? 4 : 3" class="text-tenue">
+                {{ cargando() ? 'Cargando…' : 'No hay partidas que coincidan.' }}
+              </td>
+            </tr>
+          </tbody>
+        }
+      </table>
+    </div>
+  `,
+})
+export class Partidas {
+  private readonly api = inject(Api);
+  protected readonly sesion = inject(Sesion);
+  protected readonly conPrecios = this.sesion.puede('precios.ver');
+  protected readonly importe = importe;
+  private readonly especialidades = signal<Especialidad[]>([]);
+  private readonly partidas = signal<PartidaResumen[]>([]);
+  protected readonly cargando = signal(true);
+  protected readonly busqueda = signal('');
+  protected readonly inactivas = signal(false);
+  protected readonly cerradas = signal<string[]>([]);
+  protected readonly haySimulados = computed(() => this.partidas().some((p) => p.simulado));
+
+  protected readonly grupos = computed(() => {
+    const busqueda = this.busqueda();
+    const visibles = Map.groupBy(
+      this.partidas().filter(
+        (p) => (this.inactivas() || p.activo) && coincide(`${p.codigo} ${p.nombre}`, busqueda),
+      ),
+      (p) => p.especialidadId,
+    );
+    return enArbol(this.especialidades())
+      .filter((e) => visibles.has(e.id))
+      .map((e) => ({
+        ...e,
+        partidas: visibles.get(e.id)!,
+        abierta: !!busqueda || !this.cerradas().includes(e.id),
+      }));
+  });
+
+  constructor() {
+    void this.cargar();
+  }
+
+  private async cargar() {
+    try {
+      const [e, p] = await Promise.all([
+        this.api.leer<Especialidad[]>('especialidades'),
+        this.api.leer<PartidaResumen[]>('partidas'),
+      ]);
+      this.especialidades.set(e);
+      this.partidas.set(p);
+    } catch (e) {
+      this.api.avisarError(e);
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  protected contraer() {
+    this.cerradas.set(this.especialidades().map((e) => e.id));
+  }
+  protected alternar(id: string) {
+    this.cerradas.update((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  }
+}

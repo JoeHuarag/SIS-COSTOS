@@ -56,7 +56,7 @@ const PORCENTAJE = Validators.pattern(/^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/);
       </div>
 
       <h2 class="mt-4 mb-3 font-semibold">Valores iniciales de cotización</h2>
-      <div class="grid gap-x-5 gap-y-1 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="grid gap-x-5 gap-y-1 sm:grid-cols-2 lg:grid-cols-5">
         <mat-form-field>
           <mat-label>Moneda</mat-label>
           <mat-select formControlName="moneda">
@@ -72,6 +72,12 @@ const PORCENTAJE = Validators.pattern(/^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/);
             <mat-error>De 0 a 100, con punto decimal</mat-error>
           </mat-form-field>
         }
+        <mat-form-field>
+          <mat-label>Horas por jornada</mat-label>
+          <input matInput formControlName="horasJornada" inputmode="decimal" class="text-right" />
+          <span matTextSuffix>&nbsp;h</span>
+          <mat-error>Más de 0 y hasta 24</mat-error>
+        </mat-form-field>
       </div>
 
       @if (editable) {
@@ -107,6 +113,10 @@ export class EmpresaPagina implements ConCambios {
     gastosGenerales: ['', [Validators.required, PORCENTAJE]],
     utilidad: ['', [Validators.required, PORCENTAJE]],
     igv: ['', [Validators.required, PORCENTAJE]],
+    horasJornada: [
+      '',
+      [Validators.required, Validators.min(0.01), Validators.max(24), Validators.pattern(/^\d{1,2}(\.\d{1,2})?$/)],
+    ],
   });
 
   constructor() {

@@ -197,7 +197,7 @@ describe('usuarios', () => {
 });
 
 describe('empresa', () => {
-  const datos = { razonSocial: 'Prueba', moneda: 'PEN', igv: '18.00', gastosGenerales: '10', utilidad: '8.5' };
+  const datos = { razonSocial: 'Prueba', moneda: 'PEN', igv: '18.00', gastosGenerales: '10', utilidad: '8.5', horasJornada: '8' };
 
   it('guarda decimales exactos y rechaza una versión vieja', async () => {
     const { version } = await admin.json<{ version: number }>('empresa');
@@ -207,7 +207,7 @@ describe('empresa', () => {
     expect((await admin.api('PUT', 'empresa', { ...datos, version })).status).toBe(409);
   });
 
-  it.each([{ igv: '101' }, { igv: '-1' }, { igv: 18 }, { utilidad: '8.555' }, { ruc: '20131312954' }])(
+  it.each([{ igv: '101' }, { igv: '-1' }, { igv: 18 }, { utilidad: '8.555' }, { horasJornada: '0' }, { horasJornada: '25' }, { ruc: '20131312954' }])(
     'rechaza %o',
     async (malo) => {
       const r = await admin.api('PUT', 'empresa', { ...datos, version: 1, ...malo });
@@ -221,6 +221,187 @@ describe('empresa', () => {
     );
     const r = registros.find((x) => x.accion === 'empresa.editar');
     expect(r?.usuario).toContain('admin@prueba.pe');
+  });
+});
+
+describe('catálogo', () => {
+  type Recurso = {
+    id: string;
+    tipo: string;
+    nombre: string;
+    unidadId: string;
+    precio: string;
+    simulado: boolean;
+    activo: boolean;
+    version: number;
+    usos: number;
+  };
+  type Partida = {
+    id: string;
+    codigo: string;
+    nombre: string;
+    especialidadId: string;
+    unidadId: string;
+    version: number;
+    precioUnitario: string;
+    simulado: boolean;
+    porTipo: Record<string, string>;
+    lineas: { recursoId: string; cantidad: string; parcial: string }[];
+  };
+  type Especialidad = { id: string; codigo: string; padreId: string | null; version: number; partidas: number };
+  let recursos: Recurso[];
+  let especialidad: Especialidad;
+  let unidadId: string;
+
+  const nuevoRecurso = async (datos: object) => {
+    const r = await admin.api('POST', 'recursos', { unidadId, simulado: false, tipo: 'MATERIAL', ...datos });
+    expect(r.status).toBe(201);
+    return (await r.json()) as Recurso;
+  };
+  const linea = (recursoId: string, valor: string, modo = 'CANTIDAD', desperdicio = '0') => ({
+    recursoId,
+    modo,
+    valor,
+    desperdicio,
+  });
+  const cuerpo = (lineas: object[], mas: object = {}) => ({
+    especialidadId: especialidad.id,
+    unidadId,
+    nombre: 'Partida de prueba',
+    lineas,
+    ...mas,
+  });
+
+  beforeAll(async () => {
+    recursos = await admin.json('recursos');
+    const e = await admin.api('POST', 'especialidades', { codigo: `T${sufijo % 1e8}`, nombre: 'Prueba' });
+    expect(e.status).toBe(201);
+    especialidad = { partidas: 0, ...((await e.json()) as Especialidad) };
+    unidadId = recursos[0]!.unidadId;
+  });
+
+  it('carga el Excel una sola vez, marcado como simulado', async () => {
+    const iniciales = sql(
+      'construct_propietario',
+      `SELECT set_config('app.empresa_id', '${empresaId}', false) \\g /dev/null
+       SELECT count(*) FILTER (WHERE usuario = 'Instalación'), bool_and(simulado) FILTER (WHERE usuario = 'Instalación') FROM precio_recurso`,
+    );
+    expect(iniciales).toBe('47|t');
+    const partidas = await admin.json<Partida[]>('partidas');
+    const ladrillo = partidas.find((p) => p.nombre === 'Muro de ladrillo de soga');
+    expect(ladrillo).toMatchObject({ codigo: '09.01', precioUnitario: '83.25', simulado: true });
+    const lista = await admin.json<Especialidad[]>('especialidades');
+    expect(lista.filter((e) => /^\d\d$/.test(e.codigo))).toHaveLength(27);
+  });
+
+  it('recalcula las partidas al cambiar un precio y guarda el historial', async () => {
+    const r = await nuevoRecurso({ nombre: `Bloque ${sufijo}`, precio: '1.005' });
+    const mo = await nuevoRecurso({ nombre: `Operario ${sufijo}`, tipo: 'MANO_OBRA', precio: '20' });
+    const h = await nuevoRecurso({ nombre: `Herramientas ${sufijo}`, tipo: 'HERRAMIENTA', precio: '0' });
+    const creada = await admin.api(
+      'POST',
+      'partidas',
+      cuerpo([linea(r.id, '40', 'CANTIDAD', '5'), linea(mo.id, '2', 'CUADRILLA'), linea(h.id, '3', 'PORCENTAJE_MO')], {
+        rendimiento: '25',
+      }),
+    );
+    expect(creada.status).toBe(201);
+    const p = (await creada.json()) as Partida;
+    // 42 × 1.005 + 0.64 hh × 20 + 3 % de 12.80 = 55.394
+    expect(p).toMatchObject({ codigo: `${especialidad.codigo}.01`, precioUnitario: '55.39', simulado: false });
+
+    const cambio = await admin.api('PUT', `recursos/${r.id}`, {
+      tipo: r.tipo,
+      nombre: r.nombre,
+      unidadId,
+      precio: '2',
+      simulado: false,
+      activo: true,
+      version: r.version,
+    });
+    expect(await cambio.json()).toMatchObject({ precio: '2', usos: 1 });
+    expect((await admin.json<Partida>(`partidas/${p.id}`)).precioUnitario).toBe('97.18');
+    const precios = await admin.json<{ precio: string }[]>(`recursos/${r.id}/precios`);
+    expect(precios.map((x) => x.precio)).toEqual(['2', '1.005']);
+  });
+
+  it('no acepta importes enviados por el navegador', async () => {
+    const r = await admin.api('POST', 'partidas', cuerpo([], { precioUnitario: '1' }));
+    expect(r.status).toBe(400);
+  });
+
+  it('dos ediciones simultáneas: solo una se guarda, sin líneas mezcladas', async () => {
+    const [a, b] = recursos;
+    const p = (await (await admin.api('POST', 'partidas', cuerpo([linea(a!.id, '1')]))).json()) as Partida;
+    const editar = (id: string) =>
+      admin.api('PUT', `partidas/${p.id}`, cuerpo([linea(id, '7')], { activo: true, version: p.version }));
+    const estados = (await Promise.all([editar(a!.id), editar(b!.id)])).map((r) => r.status);
+    expect(estados.sort()).toEqual([200, 409]);
+    expect((await admin.json<Partida>(`partidas/${p.id}`)).lineas).toHaveLength(1);
+  });
+
+  it('rechaza APU incoherentes', async () => {
+    const mo = recursos.find((r) => r.tipo === 'MANO_OBRA')!;
+    const [a] = recursos.filter((r) => r.tipo === 'MATERIAL');
+    const malos: [object, number][] = [
+      [cuerpo([linea(a!.id, '1'), linea(a!.id, '2')]), 400],
+      [cuerpo([linea(mo.id, '3', 'PORCENTAJE_MO')]), 400],
+      [cuerpo([linea(mo.id, '1', 'CUADRILLA')]), 400],
+      [cuerpo([], { rendimiento: '0' }), 400],
+      [cuerpo([linea(a!.id, '-1')]), 400],
+      [cuerpo([linea(a!.id, '1', 'CANTIDAD', '101')]), 400],
+      [cuerpo([linea(randomUUID(), '1')]), 404],
+      [cuerpo([], { especialidadId: randomUUID() }), 404],
+    ];
+    for (const [malo, estado] of malos)
+      expect((await admin.api('POST', 'partidas', malo)).status, JSON.stringify(malo)).toBe(estado);
+  });
+
+  it('duplica una especialidad con sus APU, independientes del original', async () => {
+    const lista = await admin.json<Especialidad[]>('especialidades');
+    const origen = lista.find((e) => e.codigo === '09')!;
+    const codigo = `D${sufijo % 1e8}`;
+    const r = await admin.api('POST', `especialidades/${origen.id}/duplicar`, { codigo, nombre: 'Copia' });
+    expect(r.status).toBe(201);
+    const { id } = (await r.json()) as Especialidad;
+    const partidas = await admin.json<Partida[]>('partidas');
+    const de = (e: string) => partidas.filter((p) => p.especialidadId === e).map((p) => p.precioUnitario);
+    expect(de(id)).toHaveLength(origen.partidas);
+    expect(de(id)).toEqual(de(origen.id));
+  });
+
+  it('no permite ciclos ni tres niveles de especialidades', async () => {
+    const lista = await admin.json<Especialidad[]>('especialidades');
+    const hija = lista.find((e) => e.padreId)!;
+    const datos = { codigo: especialidad.codigo, nombre: 'Prueba', activo: true, version: especialidad.version };
+    for (const padreId of [especialidad.id, hija.id])
+      expect((await admin.api('PUT', `especialidades/${especialidad.id}`, { ...datos, padreId })).status).toBe(400);
+  });
+
+  it('no borra una unidad en uso', async () => {
+    expect((await admin.api('DELETE', `unidades/${unidadId}`)).status).toBe(409);
+  });
+
+  it('el inspector ve las partidas pero ningún precio', async () => {
+    const { navegador } = await crearUsuario(rol('inspector').id, 'inspector-catalogo');
+    const lista = await navegador.json<Partida[]>('partidas');
+    expect(lista.length).toBeGreaterThanOrEqual(67);
+    const uno = await navegador.json<Partida>(`partidas/${lista[0]!.id}`);
+    for (const p of [...lista, uno])
+      for (const campo of ['precioUnitario', 'porTipo', 'lineas', 'simulado']) expect(p).not.toHaveProperty(campo);
+    expect((await navegador.api('GET', 'recursos')).status).toBe(403);
+    expect((await navegador.api('GET', `recursos/${recursos[0]!.id}/precios`)).status).toBe(403);
+    expect((await navegador.api('POST', 'partidas', cuerpo([]))).status).toBe(403);
+  });
+
+  it('el historial de precios no se puede alterar ni leer desde otra empresa', () => {
+    expect(() => sql('construct_app', 'DELETE FROM precio_recurso')).toThrow(/permission denied/);
+    expect(() => sql('construct_app', 'UPDATE precio_recurso SET precio = 0')).toThrow(/permission denied/);
+    const ajeno = `SELECT set_config('app.empresa_id', '${OTRA_EMPRESA}', false) \\g /dev/null\n`;
+    for (const t of ['unidad', 'especialidad', 'recurso', 'precio_recurso', 'partida', 'apu_linea']) {
+      expect(sql('construct_app', `SELECT count(*) FROM ${t}`), t).toBe('0');
+      expect(sql('construct_app', `${ajeno} SELECT count(*) FROM ${t}`), t).toBe('0');
+    }
   });
 });
 

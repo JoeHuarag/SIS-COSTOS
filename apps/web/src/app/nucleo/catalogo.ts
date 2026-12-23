@@ -1,0 +1,107 @@
+import type { ModoLinea, ResultadoApu, TipoRecurso } from '@construct-cost/motor-calculo';
+
+export interface Unidad {
+  id: string;
+  codigo: string;
+  nombre: string;
+}
+export interface Especialidad {
+  id: string;
+  padreId: string | null;
+  codigo: string;
+  nombre: string;
+  orden: number;
+  activo: boolean;
+  version: number;
+  partidas: number;
+}
+export interface Recurso {
+  id: string;
+  tipo: TipoRecurso;
+  nombre: string;
+  unidadId: string;
+  unidad: { id: string; codigo: string };
+  precio: string;
+  simulado: boolean;
+  proveedor: string | null;
+  fuente: string | null;
+  ubicacion: string | null;
+  precioEn: string;
+  activo: boolean;
+  version: number;
+  usos: number;
+}
+export interface PartidaResumen {
+  id: string;
+  codigo: string;
+  nombre: string;
+  especialidadId: string;
+  unidad: { id: string; codigo: string };
+  activo: boolean;
+  /** Ausentes si la persona no puede ver precios. */
+  precioUnitario?: string;
+  simulado?: boolean;
+}
+export interface LineaPartida {
+  recursoId: string;
+  tipo: TipoRecurso;
+  nombre: string;
+  unidad: string;
+  precio: string;
+  simulado: boolean;
+  modo: ModoLinea;
+  valor: string;
+  desperdicio: string;
+}
+export interface PartidaDetalle extends PartidaResumen {
+  unidadId: string;
+  especificacion: string | null;
+  rendimiento: string | null;
+  version: number;
+  horasJornada: string;
+  porTipo: ResultadoApu['porTipo'];
+  lineas: LineaPartida[];
+}
+
+export const NOMBRE_TIPO: Record<TipoRecurso, string> = {
+  MATERIAL: 'Materiales',
+  MANO_OBRA: 'Mano de obra',
+  EQUIPO: 'Equipos',
+  HERRAMIENTA: 'Herramientas',
+  TRANSPORTE: 'Transporte',
+  SUBCONTRATO: 'Subcontratos',
+};
+
+/** Agrupa miles sobre el texto exacto, sin convertirlo a número binario. */
+export function importe(v: string | null | undefined): string {
+  if (!v) return '';
+  const [entero = '0', decimales = ''] = v.split('.');
+  return `${entero.replace(/\B(?=(\d{3})+$)/g, ',')}.${decimales.padEnd(2, '0')}`;
+}
+
+/** Quien usa la coma del teclado numérico no debe recibir un error. */
+export const normalizarDecimal = (v: string) => v.trim().replace(',', '.');
+
+const sinTildes = (v: string) =>
+  v
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+
+/** Todas las palabras deben aparecer, en cualquier orden y sin importar tildes. */
+export function coincide(texto: string, busqueda: string): boolean {
+  const t = sinTildes(texto);
+  return sinTildes(busqueda)
+    .split(/\s+/)
+    .every((p) => t.includes(p));
+}
+
+/** Especialidades en orden, con cada subespecialidad debajo de la suya. */
+export function enArbol(lista: readonly Especialidad[]): (Especialidad & { nivel: 0 | 1 })[] {
+  return lista
+    .filter((e) => !e.padreId)
+    .flatMap((e) => [
+      { ...e, nivel: 0 as const },
+      ...lista.filter((h) => h.padreId === e.id).map((h) => ({ ...h, nivel: 1 as const })),
+    ]);
+}
