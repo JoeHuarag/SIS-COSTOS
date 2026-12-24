@@ -31,6 +31,7 @@ import { coincide, enArbol, type Especialidad, importe, type PartidaResumen } fr
           </p>
         }
       </div>
+      <a mat-button routerLink="/especialidades">Especialidades y unidades</a>
       @if (sesion.puede('catalogo.editar') && conPrecios) {
         <a mat-flat-button routerLink="/partidas/nueva"><mat-icon>add</mat-icon>Nueva partida</a>
       }

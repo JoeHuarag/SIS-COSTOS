@@ -7,6 +7,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Api, mensajeDe, Sesion } from '../nucleo/api';
 import { enArbol, type Especialidad, type Unidad } from '../nucleo/catalogo';
@@ -96,9 +97,12 @@ class DialogoCatalogo {
 
 @Component({
   selector: 'cc-especialidades',
-  imports: [MatButtonModule, MatIconModule, MatMenuModule],
+  imports: [MatButtonModule, MatIconModule, MatMenuModule, RouterLink],
   template: `
-    <div class="flex flex-wrap items-center gap-3">
+    <a routerLink="/partidas" class="inline-flex items-center gap-1 text-tenue hover:underline">
+      <mat-icon aria-hidden="true">chevron_left</mat-icon>Partidas y APU
+    </a>
+    <div class="mt-2 flex flex-wrap items-center gap-3">
       <h1 class="flex-1 text-2xl font-semibold tracking-tight">Especialidades</h1>
       @if (editable) {
         <button mat-flat-button (click)="abrir()"><mat-icon>add</mat-icon>Nueva especialidad</button>

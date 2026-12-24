@@ -26,7 +26,6 @@ const MENU = [
     enlaces: [
       { ruta: '/partidas', icono: 'list_alt', nombre: 'Partidas y APU', permiso: 'catalogo.ver' },
       { ruta: '/insumos', icono: 'inventory_2', nombre: 'Insumos', permiso: 'precios.ver' },
-      { ruta: '/especialidades', icono: 'category', nombre: 'Especialidades', permiso: 'catalogo.ver' },
     ],
   },
   {

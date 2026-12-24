@@ -24,6 +24,7 @@ import { Api, Sesion } from '../nucleo/api';
 import { importe, normalizarDecimal } from '../nucleo/catalogo';
 import type { Cotizacion } from '../nucleo/cotizacion';
 import type { Iman } from '../nucleo/iman';
+import type { LecturaPlano } from '../nucleo/lectura-plano';
 import type { Plano } from '../nucleo/plano';
 import type { PDFDocumentProxy } from '../nucleo/visor-pdf';
 
@@ -66,6 +67,11 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
           <h1 class="text-2xl font-semibold tracking-tight break-words">{{ p.nombre }}</h1>
           <p class="mt-1 text-tenue">{{ p.proyecto.nombre }}, {{ p.proyecto.cliente.nombre }}</p>
         </div>
+        @if (editable && esPdf()) {
+          <button mat-button [disabled]="!!leyendo()" (click)="leerDeNuevo()">
+            <mat-icon>auto_fix_high</mat-icon>Leer otra vez
+          </button>
+        }
         @if (editable) {
           <button mat-stroked-button [disabled]="!sucio() || ocupado()" (click)="guardar()">Guardar</button>
         }
@@ -74,7 +80,12 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
       <div class="mt-5 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section class="panel overflow-hidden" aria-label="Plano">
           <div class="flex flex-wrap items-center gap-2 border-b border-linea p-2">
-            @if (editable) {
+            @if (editable && !manual()) {
+              <button mat-button [disabled]="!!leyendo()" (click)="manual.set(true)">
+                <mat-icon>edit</mat-icon>Corregir a mano
+              </button>
+            }
+            @if (editable && manual()) {
               <mat-button-toggle-group
                 aria-label="Herramienta"
                 hideSingleSelectionIndicator
@@ -115,7 +126,7 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
               </button>
             </span>
           </div>
-          @if (editable) {
+          @if (editable && manual()) {
             <!-- Alto fijo: si creciera al marcar un punto, el plano se movería bajo el cursor. -->
             <div class="flex h-24 items-center gap-x-1 overflow-hidden px-4 text-tenue sm:h-16">
               <span class="min-w-0 flex-1">{{ ayuda[herramienta()] }}</span>
@@ -251,6 +262,27 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
         </section>
 
         <aside class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+          @if (leyendo()) {
+            <section class="panel p-4" role="status">
+              <h2 class="font-semibold">Leyendo el plano…</h2>
+              <p class="mt-1 text-tenue">Página {{ leyendo() }} de {{ paginas() }}</p>
+            </section>
+          } @else if (lectura(); as l) {
+            <section class="panel p-4" role="status">
+              @if (l.medidas.length) {
+                <h2 class="font-semibold">Leído del plano</h2>
+                <p class="mt-1 text-tenue">
+                  Antes de cotizar, confirme que el contorno sigue la planta y que la línea morada mide lo que dice su
+                  cota.
+                </p>
+              } @else {
+                <h2 class="font-semibold">No se pudo leer solo</h2>
+              }
+              @for (a of l.avisos; track a) {
+                <p class="mt-2 text-aviso">{{ a }}</p>
+              }
+            </section>
+          }
           <section class="panel p-4">
             <h2 class="font-semibold">1. Escala{{ paginas() > 1 ? ' de la página ' + pagina() : '' }}</h2>
             @if (nuevaEscala()) {
@@ -434,6 +466,11 @@ export class PlanoPagina implements OnDestroy {
   protected readonly nuevaEscala = signal<{ a: Punto; b: Punto } | null>(null);
   protected readonly metros = signal('');
   protected readonly elegida = signal('');
+  /** Página que se está leyendo; 0 si ninguna. */
+  protected readonly leyendo = signal(0);
+  protected readonly lectura = signal<LecturaPlano | null>(null);
+  protected readonly manual = signal(false);
+  protected readonly esPdf = signal(false);
 
   private readonly visor = viewChild<ElementRef<HTMLElement>>('visor');
   private readonly lienzo = viewChild<ElementRef<HTMLElement>>('lienzo');
@@ -523,12 +560,12 @@ export class PlanoPagina implements OnDestroy {
     try {
       const p = await this.api.leer<Plano>(`planos/${id}`);
       this.mostrar(p);
-      if (this.editable && !p.escalas.length) this.herramienta.set('ESCALA');
       const archivo = await this.api.leerArchivo(`planos/${id}/archivo`);
       if (p.tipo === 'application/pdf') {
         const { abrirPdf } = await import('../nucleo/visor-pdf');
         this.pdf = await abrirPdf(await archivo.arrayBuffer());
         this.paginas.set(this.pdf.numPages);
+        this.esPdf.set(true);
       } else {
         const imagen = new Image();
         imagen.alt = '';
@@ -538,6 +575,9 @@ export class PlanoPagina implements OnDestroy {
         this.imagen = imagen;
       }
       await this.irA(p.medidas[0]?.pagina ?? 1);
+      if (!this.editable || p.medidas.length || p.escalas.length) return;
+      if (this.pdf) await this.leer();
+      else this.marcarAMano();
     } catch (e) {
       if ((e as Error).name === 'PasswordException')
         return this.problema.set('El PDF tiene clave. Guárdelo sin clave y vuelva a cargarlo.');
@@ -545,6 +585,35 @@ export class PlanoPagina implements OnDestroy {
         return this.problema.set('No se pudo abrir el archivo. Puede estar dañado: expórtelo otra vez y vuelva a cargarlo.');
       this.api.avisarError(e);
     }
+  }
+
+  private marcarAMano() {
+    this.manual.set(true);
+    this.usar('ESCALA');
+  }
+  protected leerDeNuevo() {
+    if (this.medidas().length && !confirm('Se reemplazarán los contornos y la escala actuales. ¿Continuar?')) return;
+    void this.leer();
+  }
+  /** Propone escala y contornos. Nada se guarda hasta que la persona lo confirma. */
+  private async leer() {
+    this.usar('MOVER');
+    this.lectura.set(null);
+    this.leyendo.set(1);
+    const pdf = this.pdf!;
+    let l: LecturaPlano;
+    try {
+      l = await (await import('../nucleo/visor-pdf')).leerPlano(pdf, (n) => this.leyendo.set(n));
+    } catch {
+      l = { escalas: [], medidas: [], avisos: ['No se pudo leer este plano. Márquelo a mano.'] };
+    }
+    this.leyendo.set(0);
+    this.lectura.set(l);
+    if (!l.medidas.length) return this.marcarAMano();
+    this.manual.set(false);
+    this.escalas.set(l.escalas);
+    this.cambiarMedidas(l.medidas);
+    if (l.medidas[0]!.pagina !== this.pagina()) await this.irA(l.medidas[0]!.pagina);
   }
 
   protected async irA(pagina: number) {

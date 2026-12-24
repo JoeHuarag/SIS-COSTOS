@@ -35,6 +35,7 @@ export function segmentosDe(
   { fnArray, argsArray }: { fnArray: ArrayLike<number>; argsArray: ArrayLike<unknown> },
   op: Codigos,
   vista: Matriz,
+  largoMinimo = LARGO_MINIMO,
 ): Segmento[] {
   const lista: Segmento[] = [];
   const pila: Matriz[] = [];
@@ -66,7 +67,7 @@ export function segmentosDe(
       case op.constructPath: {
         const [pintar, [trazos]] = args as [number, [ArrayLike<number> | null]];
         // Sin pintar es solo un recorte: no se ve.
-        if (!enNota && pintar !== op.endPath && trazos?.length) recorrer(trazos, m, lista);
+        if (!enNota && pintar !== op.endPath && trazos?.length) recorrer(trazos, m, lista, largoMinimo);
       }
     }
   }
@@ -74,7 +75,7 @@ export function segmentosDe(
 }
 
 /** 0 mover, 1 línea, 2 curva, 3 curva simple, 4 cerrar. */
-function recorrer(d: ArrayLike<number>, m: Matriz, lista: Segmento[]) {
+function recorrer(d: ArrayLike<number>, m: Matriz, lista: Segmento[], largoMinimo: number) {
   const en = (i: number): Punto => [
     m[0]! * d[i]! + m[2]! * d[i + 1]! + m[4]!,
     m[1]! * d[i]! + m[3]! * d[i + 1]! + m[5]!,
@@ -82,7 +83,7 @@ function recorrer(d: ArrayLike<number>, m: Matriz, lista: Segmento[]) {
   let inicio: Punto = [0, 0];
   let actual = inicio;
   const linea = (b: Punto) => {
-    if (Math.hypot(b[0] - actual[0], b[1] - actual[1]) >= LARGO_MINIMO) lista.push([...actual, ...b]);
+    if (Math.hypot(b[0] - actual[0], b[1] - actual[1]) >= largoMinimo) lista.push([...actual, ...b]);
     actual = b;
   };
   for (let i = 0; i < d.length; ) {
