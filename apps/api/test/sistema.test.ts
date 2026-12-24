@@ -741,7 +741,11 @@ describe('cotizaciones', () => {
 
     r = await admin.api('GET', `${ruta}/pdf`);
     expect(r.headers.get('content-disposition')).toBe(`attachment; filename="${a.numero}.pdf"`);
-    expect((await r.text()).startsWith('%PDF-')).toBe(true);
+    const resumido = await r.text();
+    expect(resumido.startsWith('%PDF-')).toBe(true);
+    r = await admin.api('GET', `${ruta}/pdf?detalle=1`);
+    expect(r.headers.get('content-disposition')).toContain('-detallado.pdf');
+    expect((await r.text()).length).toBeGreaterThan(resumido.length);
     const { navegador: supervisor } = await crearUsuario(rol('supervisor').id, 'supervisor-ap');
     for (const tipo of ['pdf', 'excel']) expect((await supervisor.api('GET', `${ruta}/${tipo}`)).status).toBe(403);
   });

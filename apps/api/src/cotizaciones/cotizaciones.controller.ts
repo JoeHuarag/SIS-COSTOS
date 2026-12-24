@@ -84,11 +84,15 @@ export class CotizacionesController {
 
   @Get(':id/pdf')
   @Requiere('cotizaciones.ver', 'cotizaciones.margenes')
-  async pdf(@Sesion() s: SesionActiva, @Param('id', ParseUUIDPipe) id: string) {
+  async pdf(
+    @Sesion() s: SesionActiva,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('detalle') detalle?: string,
+  ) {
     const d = await this.servicio.documento(s, id);
-    return new StreamableFile(await crearPdf(d), {
+    return new StreamableFile(await crearPdf(d, detalle === '1'), {
       type: 'application/pdf',
-      disposition: `attachment; filename="${d.numero}.pdf"`,
+      disposition: `attachment; filename="${d.numero}${detalle === '1' ? '-detallado' : ''}.pdf"`,
     });
   }
 

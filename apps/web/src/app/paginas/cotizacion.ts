@@ -94,6 +94,7 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
           </button>
           <mat-menu #descargas="matMenu" xPosition="before">
             <button mat-menu-item (click)="descargar('pdf')">PDF para el cliente</button>
+            <button mat-menu-item (click)="descargar('detallado')">PDF detallado</button>
             <button mat-menu-item (click)="descargar('excel')">Excel con fórmulas</button>
           </mat-menu>
         }
@@ -837,12 +838,17 @@ export class CotizacionPagina implements ConCambios {
     }
   }
 
-  protected async descargar(tipo: 'pdf' | 'excel') {
+  protected async descargar(tipo: 'pdf' | 'detallado' | 'excel') {
     if (!(await this.sinPendientes())) return;
     const { id, numero } = this.borrador()!;
     this.ocupado.set(true);
     try {
-      await this.api.descargar(`cotizaciones/${id}/${tipo}`, `${numero}.${tipo === 'pdf' ? 'pdf' : 'xlsx'}`);
+      const [ruta, nombre] = {
+        pdf: ['pdf', `${numero}.pdf`],
+        detallado: ['pdf?detalle=1', `${numero}-detallado.pdf`],
+        excel: ['excel', `${numero}.xlsx`],
+      }[tipo] as [string, string];
+      await this.api.descargar(`cotizaciones/${id}/${ruta}`, nombre);
     } catch (e) {
       this.api.avisarError(e);
     } finally {

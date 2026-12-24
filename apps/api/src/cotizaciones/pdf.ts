@@ -17,7 +17,9 @@ const limpio = (t: string) =>
     .replace(/≤/g, '<=')
     .replace(/[^\n\x20-\x7e\xa0-\xff€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/gu, '');
 
-export function crearPdf(d: Documento): Promise<Buffer> {
+/** Resumido: solo las partidas principales con su total. Detallado: también metrados y precios unitarios. */
+export function crearPdf(d: Documento, detallado = false): Promise<Buffer> {
+  const filas = d.filas.filter((f) => detallado || (f.tipo === 'seccion' && f.nivel === 1));
   const pdf = new PDFDocument({
     size: 'A4',
     margins: { top: 42, bottom: 0, left: IZQ, right: 595 - DER },
@@ -114,9 +116,11 @@ export function crearPdf(d: Documento): Promise<Buffer> {
     letra(true, 8, '#ffffff');
     poner('Ítem', COL.item + 4, y + 5, 40);
     poner('Descripción', COL.nombre, y + 5, 230);
-    poner('Und.', COL.unidad, y + 5, 34, 'center');
-    poner('Metrado', COL.metrado, y + 5, 54, 'right');
-    poner(`P. unit. ${d.simbolo}`, COL.precio, y + 5, 56, 'right');
+    if (detallado) {
+      poner('Und.', COL.unidad, y + 5, 34, 'center');
+      poner('Metrado', COL.metrado, y + 5, 54, 'right');
+      poner(`P. unit. ${d.simbolo}`, COL.precio, y + 5, 56, 'right');
+    }
     poner(`Parcial ${d.simbolo}`, COL.parcial, y + 5, 65, 'right');
     y += 18;
   };
@@ -127,12 +131,24 @@ export function crearPdf(d: Documento): Promise<Buffer> {
     if (conCabecera) cabecera();
   };
   cabecera();
-  d.filas.forEach((f, i) => {
+  filas.forEach((f, i) => {
+    if (!detallado && f.tipo === 'seccion') {
+      letra(false, 9.5);
+      const h = alto(f.nombre, 390) + 11;
+      caben(h, true);
+      letra(false, 9.5);
+      poner(f.item, COL.item + 4, y + 6, 40);
+      poner(f.nombre, COL.nombre, y + 6, 390);
+      poner(conMiles(f.total), COL.parcial - 10, y + 6, 75, 'right');
+      y += h;
+      raya(y);
+      return;
+    }
     if (f.tipo === 'seccion') {
       letra(true, f.nivel === 1 ? 8.5 : 8);
       const h = alto(f.nombre, 390) + 7;
       // El título no queda solo al final de la hoja.
-      const siguiente = d.filas[i + 1];
+      const siguiente = filas[i + 1];
       caben(h + (siguiente?.tipo === 'seccion' ? 48 : 30), true);
       if (f.nivel === 1) pdf.rect(IZQ, y, DER - IZQ, h).fill('#e3eeee');
       letra(true, f.nivel === 1 ? 8.5 : 8);

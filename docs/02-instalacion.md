@@ -93,7 +93,7 @@ La estimación de cada partida (método, cantidad base y si entra encendida) se 
 ### Aprobar y entregar
 
 1. En *Para el cliente* escriba la validez, la forma de pago, el plazo y lo que no incluye.
-2. *Descargar* genera el PDF para el cliente y un Excel con fórmulas. Mientras no esté aprobada, ambos dicen BORRADOR.
+2. *Descargar* genera el PDF para el cliente, solo con las partidas principales y sus totales, un PDF detallado y un Excel con fórmulas. Mientras no esté aprobada, todos dicen BORRADOR.
 3. *Aprobar* cierra la cotización. No se puede modificar ni anular, tampoco desde la base de datos.
 4. Para cambiar algo después, pulse *Nueva versión*: copia todo con el mismo número y termina en V2, V3, etc. La anterior se conserva y figura como *Reemplazada* cuando se aprueba la nueva.
 
@@ -103,7 +103,7 @@ La estimación de cada partida (método, cantidad base y si entra encendida) se 
 | Precios simulados | Pide aceptarlos y queda anotado en el historial. Reemplácelos antes de entregar a un cliente |
 | Quién aprueba | Administrador e ingeniero de costos. Se cambia en *Roles* |
 | Datos del documento | Los de la empresa, el cliente y la obra quedan fijos al aprobar. Complete antes el RUC y la dirección en *Empresa* |
-| Qué ve el cliente | Partidas, precios unitarios, gastos generales y utilidad. No salen las notas internas ni el detalle de insumos |
+| Qué ve el cliente | El total de cada partida principal, gastos generales, utilidad, IGV y total. Los metrados y precios unitarios salen solo en el PDF detallado y en el Excel. Las notas internas y los insumos no salen en ninguno |
 
 ## Cotizar desde un plano
 
