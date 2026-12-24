@@ -109,6 +109,11 @@ try {
         await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 6 } });
         console.log('Especialidades ordenadas.');
       }
+      if (versionDatos < 7) {
+        await sumarPermisos(tx, ['cotizaciones.aprobar']);
+        await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 7 } });
+        console.log('Permiso para aprobar cotizaciones agregado.');
+      }
     },
     { timeout: 60_000 },
   );

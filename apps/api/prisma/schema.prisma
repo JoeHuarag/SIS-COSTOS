@@ -370,6 +370,8 @@ model PlanoArchivo {
 
 enum EstadoCotizacion {
   BORRADOR
+  /// Fija para siempre: también la protege la base de datos.
+  APROBADA
   ANULADA
 
   @@map("estado_cotizacion")
@@ -391,9 +393,18 @@ model Cotizacion {
   planoId         String?             @map("plano_id") @db.Uuid
   anio            Int
   correlativo     Int
+  /// Versión del documento: 1, 2, 3… con el mismo número.
+  revision        Int                 @default(1)
   titulo          String?             @db.VarChar(120)
   notas           String?             @db.VarChar(2000)
+  /// Forma de pago, plazos y exclusiones. Salen en el PDF.
+  condiciones     String?             @db.VarChar(2000)
+  validezDias     Int                 @default(15) @map("validez_dias")
   estado          EstadoCotizacion    @default(BORRADOR)
+  aprobadoPor     String?             @map("aprobado_por") @db.VarChar(200)
+  aprobadoEn      DateTime?           @map("aprobado_en") @db.Timestamptz(3)
+  /// Datos de la empresa, el cliente y la obra al aprobar.
+  emision         Json?
   moneda          String              @db.Char(3)
   /// Área techada de cada piso, del primero al último.
   areas           Decimal[]           @db.Decimal(10, 2)
@@ -419,7 +430,7 @@ model Cotizacion {
   partidas        CotizacionPartida[]
 
   @@unique([id, empresaId])
-  @@unique([empresaId, anio, correlativo])
+  @@unique([empresaId, anio, correlativo, revision])
   @@index([proyectoId])
   @@index([planoId])
   @@map("cotizacion")

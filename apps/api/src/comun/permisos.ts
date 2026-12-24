@@ -19,6 +19,7 @@ export const PERMISOS = [
   { codigo: 'cotizaciones.ver', grupo: 'Cotizaciones', nombre: 'Ver cotizaciones y su costo directo' },
   { codigo: 'cotizaciones.editar', grupo: 'Cotizaciones', nombre: 'Crear y editar cotizaciones' },
   { codigo: 'cotizaciones.margenes', grupo: 'Cotizaciones', nombre: 'Ver y editar utilidad, tasas, descuento y total' },
+  { codigo: 'cotizaciones.aprobar', grupo: 'Cotizaciones', nombre: 'Aprobar cotizaciones' },
   { codigo: 'auditoria.ver', grupo: 'Auditoría', nombre: 'Ver historial de cambios' },
 ] as const;
 
@@ -55,6 +56,7 @@ export const ROLES_INICIALES: readonly {
       'cotizaciones.ver',
       'cotizaciones.editar',
       'cotizaciones.margenes',
+      'cotizaciones.aprobar',
     ],
   },
   {

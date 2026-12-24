@@ -7,8 +7,8 @@ import {
   PISOS_MAXIMOS_ESTIMACION,
   type ResultadoCotizacion,
   type SeccionCotizacion,
+  revisarCotizacion,
   type Tasa,
-  faltaPrecio,
 } from '@construct-cost/motor-calculo';
 
 export type TipoObra = 'OBRA_NUEVA' | 'AMPLIACION' | 'REMODELACION' | 'ACABADOS';
@@ -17,6 +17,13 @@ export const NOMBRE_OBRA: Record<TipoObra, string> = {
   AMPLIACION: 'Ampliación',
   REMODELACION: 'Remodelación',
   ACABADOS: 'Acabados',
+};
+
+export type EstadoCotizacion = 'BORRADOR' | 'APROBADA' | 'ANULADA';
+export const NOMBRE_ESTADO: Record<EstadoCotizacion, string> = {
+  BORRADOR: 'Borrador',
+  APROBADA: 'Aprobada',
+  ANULADA: 'Anulada',
 };
 
 export interface Cliente {
@@ -55,7 +62,9 @@ export interface CotizacionResumen {
   id: string;
   numero: string;
   titulo: string | null;
-  estado: 'BORRADOR' | 'ANULADA';
+  estado: EstadoCotizacion;
+  /** Hay una versión posterior aprobada. */
+  reemplazada: boolean;
   version: number;
   proyecto: ProyectoCotizado;
   pisos: number;
@@ -78,7 +87,13 @@ export interface Cotizacion {
   numero: string;
   titulo: string | null;
   notas: string | null;
-  estado: 'BORRADOR' | 'ANULADA';
+  condiciones: string | null;
+  validezDias: number;
+  estado: EstadoCotizacion;
+  revision: number;
+  versiones: { id: string; revision: number; estado: EstadoCotizacion }[];
+  aprobadoPor: string | null;
+  aprobadoEn: string | null;
   version: number;
   creadoPor: string;
   proyecto: ProyectoCotizado;
@@ -115,14 +130,15 @@ export function advertencias(c: Cotizacion, r: ResultadoCotizacion): string[] {
       .map((p) => p.nombre)
       .join(', ') + (l.length > 4 ? ` y ${l.length - 4} más` : '');
   const estimadas = activas.filter((p) => p.metradoManual === null && p.metodo);
-  const sinMetrado = activas.filter((p) => Number(r.partidas[p.id]!.metrado) === 0);
-  const sinPrecio = activas.filter((p) => Number(r.partidas[p.id]!.precioUnitario) === 0);
-  const incompletas = activas.filter(
-    (p) => p.precioManual === null && p.apu && faltaPrecio(p.apu.lineas) && !sinPrecio.includes(p),
-  );
-  const simuladas = activas.filter(
-    (p) => p.precioManual === null && p.apu?.lineas.some((l) => l.simulado),
-  );
+  const revision = revisarCotizacion(paraCalcular(c), r);
+  const [sinMetrado, sinPrecio, incompletas, simuladas] = (
+    ['sinMetrado', 'sinPrecio', 'incompletas', 'simuladas'] as const
+  ).map((k) => activas.filter((p) => revision[k].includes(p.id))) as [
+    PartidaCotizada[],
+    PartidaCotizada[],
+    PartidaCotizada[],
+    PartidaCotizada[],
+  ];
   return [
     ...(c.areas.length > PISOS_MAXIMOS_ESTIMACION && estimadas.length
       ? [

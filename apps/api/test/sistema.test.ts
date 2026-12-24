@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { strFromU8, unzipSync } from 'fflate';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BASE, env, Navegador, sql } from './cliente.js';
 
@@ -651,6 +652,98 @@ describe('cotizaciones', () => {
     expect((await admin.api('PUT', `cotizaciones/${c.id}`, cuerpo(anulada))).status).toBe(409);
     r = await admin.api('PUT', `cotizaciones/${c.id}/estado`, { estado: 'BORRADOR', version: anulada.version });
     expect(r.status).toBe(200);
+  });
+
+  it('una aprobada queda fija, también en la base de datos, y se corrige con otra versión', async () => {
+    let c = await crear(['50']);
+    // Las de metrado cero quedan a criterio de la persona.
+    c = await guardar(c, {
+      partidas: cuerpo(c).partidas.map((p) => ({
+        ...p,
+        incluida: p.incluida && Number(c.calculo.partidas[p.id]!.metrado) > 0,
+      })),
+    });
+    const ruta = `cotizaciones/${c.id}`;
+    const aprobar = (n: Navegador, mas: object) => n.api('POST', `${ruta}/aprobar`, { version: c.version, ...mas });
+    const activa = c.partidas.find((p) => Number(c.calculo.partidas[p.id]!.parcial) > 0)!;
+    c = await guardar(c, {
+      condiciones: 'Adelanto 50 %',
+      validezDias: 20,
+      partidas: cambiar(c, activa.nombre, { metradoManual: '0' }),
+    });
+    let r = await aprobar(admin, { aceptaSimulados: true });
+    expect(r.status).toBe(400);
+    expect(await r.text()).toContain(activa.nombre);
+    c = await guardar(c, { partidas: cambiar(c, activa.nombre, { metradoManual: '7' }) });
+    expect((await admin.api('POST', `${ruta}/version`)).status).toBe(409);
+    const { navegador: presupuestista } = await crearUsuario(rol('presupuestista').id, 'presupuestista-ap');
+    expect((await aprobar(presupuestista, { aceptaSimulados: true })).status).toBe(403);
+    expect((await aprobar(admin, { version: c.version - 1, aceptaSimulados: true })).status).toBe(409);
+    r = await aprobar(admin, {});
+    expect(r.status).toBe(400);
+    expect(await r.text()).toContain('simulados');
+    r = await aprobar(admin, { aceptaSimulados: true });
+    expect(r.status, await r.clone().text()).toBe(200);
+    const a = (await r.json()) as Cotizacion & { condiciones: string; aprobadoPor: string };
+    expect(a).toMatchObject({ estado: 'APROBADA', condiciones: 'Adelanto 50 %', validezDias: 20 });
+    expect(a.aprobadoPor).toBeTruthy();
+    expect(a.calculo.total).toBe(c.calculo.total);
+
+    const v = { version: a.version };
+    for (const [metodo, sub, datos] of [
+      ['PUT', '', cuerpo(a)],
+      ['PUT', '/estado', { ...v, estado: 'ANULADA' }],
+      ['POST', '/aprobar', { ...v, aceptaSimulados: true }],
+      ['POST', '/actualizacion', v],
+      ['POST', '/partidas', { ...v, nombre: 'Partida extra', seccionId: a.secciones[0]!.id, unidad: 'und', metrado: '1', precio: '1' }],
+    ] as const)
+      expect((await admin.api(metodo, ruta + sub, datos)).status, sub).toBe(409);
+    for (const usuario of ['construct_app', 'construct_propietario'] as const)
+      for (const orden of [
+        `UPDATE cotizacion SET total = 1 WHERE id = '${c.id}'`,
+        `UPDATE cotizacion SET estado = 'BORRADOR', aprobado_por = NULL, aprobado_en = NULL, emision = NULL WHERE id = '${c.id}'`,
+        `UPDATE cotizacion_partida SET precio_manual = 1 WHERE cotizacion_id = '${c.id}'`,
+        `DELETE FROM cotizacion_partida WHERE cotizacion_id = '${c.id}'`,
+        `UPDATE cotizacion_seccion SET incluida = false WHERE cotizacion_id = '${c.id}'`,
+      ])
+        expect(
+          () => sql(usuario, `BEGIN; SELECT set_config('app.empresa_id', '${empresaId}', true); ${orden}; COMMIT;`),
+          `${usuario}: ${orden}`,
+        ).toThrow(/no se puede modificar/);
+
+    // Renombrar la obra no cambia lo que ya se aprobó.
+    const excel = async (id: string) => {
+      const d = await admin.api('GET', `cotizaciones/${id}/excel`);
+      expect(d.status).toBe(200);
+      return strFromU8(unzipSync(new Uint8Array(await d.arrayBuffer()))['xl/worksheets/sheet1.xml']!);
+    };
+    const antes = await excel(c.id);
+    expect(antes).toContain(`<v>${a.calculo.total}</v>`);
+    type Proyecto = { id: string; clienteId: string; nombre: string; tipoObra: string; version: number };
+    const p = (await admin.json<Proyecto[]>('proyectos')).find((x) => x.id === proyectoId)!;
+    const { clienteId, tipoObra } = p;
+    const nombrar = (nombre: string, version: number) =>
+      admin.api('PUT', `proyectos/${p.id}`, { clienteId, tipoObra, nombre, version, activo: true });
+    expect((await nombrar('=1+1', p.version)).status).toBe(200);
+    expect(await excel(c.id)).toBe(antes);
+
+    r = await admin.api('POST', `${ruta}/version`);
+    expect(r.status).toBe(201);
+    const v2 = (await r.json()) as Cotizacion;
+    expect(v2).toMatchObject({ numero: `${a.numero}-V2`, estado: 'BORRADOR', revision: 2, aprobadoPor: null });
+    expect(v2.calculo.total).toBe(a.calculo.total);
+    // El texto que parece fórmula se escribe como texto.
+    expect(await excel(v2.id)).toMatch(/t="inlineStr"><is><t[^>]*>=1\+1</);
+    expect((await nombrar(p.nombre, p.version + 1)).status).toBe(200);
+    expect((await admin.api('POST', `${ruta}/version`)).status).toBe(409);
+    await guardar(v2, { areas: ['80'] });
+    expect((await admin.json<Cotizacion>(ruta)).calculo).toEqual(a.calculo);
+
+    r = await admin.api('GET', `${ruta}/pdf`);
+    expect(r.headers.get('content-disposition')).toBe(`attachment; filename="${a.numero}.pdf"`);
+    expect((await r.text()).startsWith('%PDF-')).toBe(true);
+    const { navegador: supervisor } = await crearUsuario(rol('supervisor').id, 'supervisor-ap');
+    for (const tipo of ['pdf', 'excel']) expect((await supervisor.api('GET', `${ruta}/${tipo}`)).status).toBe(403);
   });
 
   it('mide un plano y cotiza con sus áreas', async () => {

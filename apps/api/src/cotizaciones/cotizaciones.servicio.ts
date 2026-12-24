@@ -9,6 +9,7 @@ import {
   calcularApu,
   calcularCotizacion,
   type DatosCotizacion,
+  revisarCotizacion,
   TASAS,
   type Tasa,
 } from '@construct-cost/motor-calculo';
@@ -17,12 +18,15 @@ import type { SesionActiva } from '../auth/sesion.js';
 import { auditar } from '../comun/auditar.js';
 import { Bd, type Tx } from '../comun/bd.js';
 import { exigirVersion } from '../comun/errores-version.js';
-import { Prisma } from '../generado/prisma/client.js';
+import { type EstadoCotizacion, Prisma } from '../generado/prisma/client.js';
 import { type ApuCopiado, firmaApu, leerCatalogo } from './copia.js';
+import { armarDocumento, type Emision } from './documento.js';
+import { numero } from './numero.js';
 import { elegirPartidas } from './estimacion.js';
 import { resumenDe } from '../planos/resumen.js';
 import type {
   AgregarPartidaDto,
+  AprobarDto,
   CrearCotizacionDto,
   EstadoDto,
   GuardarCotizacionDto,
@@ -43,10 +47,11 @@ const DETALLE = {
   secciones: { orderBy: { orden: 'asc' } },
   partidas: { orderBy: { orden: 'asc' } },
 } satisfies Prisma.CotizacionInclude;
-type Completa = Prisma.CotizacionGetPayload<{ include: typeof DETALLE }>;
+type Completa = Prisma.CotizacionGetPayload<{ include: typeof DETALLE }> & {
+  versiones: { id: string; revision: number; estado: EstadoCotizacion }[];
+};
 
-const numero = (c: { anio: number; correlativo: number }) =>
-  `COT-${c.anio}-${String(c.correlativo).padStart(4, '0')}`;
+const YA_APROBADA = 'La cotización está aprobada y no se puede modificar. Cree una nueva versión';
 const texto = (d: Prisma.Decimal | null) => d?.toFixed() ?? null;
 const json = (a: ApuCopiado | null) =>
   a ? (a as unknown as Prisma.InputJsonObject) : Prisma.DbNull;
@@ -80,7 +85,12 @@ export class CotizacionesServicio {
   private async obtener(tx: Tx, id: string): Promise<Completa> {
     const c = await tx.cotizacion.findUnique({ where: { id }, include: DETALLE });
     if (!c) throw new NotFoundException('La cotización no existe');
-    return c;
+    const versiones = await tx.cotizacion.findMany({
+      where: { anio: c.anio, correlativo: c.correlativo },
+      select: { id: true, revision: true, estado: true },
+      orderBy: { revision: 'asc' },
+    });
+    return { ...c, versiones };
   }
 
   /** Quien no puede ver márgenes recibe solo costos directos. */
@@ -93,6 +103,12 @@ export class CotizacionesServicio {
       numero: numero(c),
       titulo: c.titulo,
       notas: c.notas,
+      condiciones: c.condiciones,
+      validezDias: c.validezDias,
+      revision: c.revision,
+      versiones: c.versiones,
+      aprobadoPor: c.aprobadoPor,
+      aprobadoEn: c.aprobadoEn,
       estado: c.estado,
       moneda: c.moneda,
       version: c.version,
@@ -150,6 +166,8 @@ export class CotizacionesServicio {
 
   /** Bloquea la fila con la versión leída: dos cambios simultáneos no se mezclan. */
   private async abrir(tx: Tx, id: string, version: number): Promise<Completa> {
+    const previa = await tx.cotizacion.findUnique({ where: { id }, select: { estado: true } });
+    if (previa?.estado === 'APROBADA') throw new ConflictException(YA_APROBADA);
     exigirVersion(
       await tx.cotizacion.updateMany({ where: { id, version }, data: { version: { increment: 1 } } }),
     );
@@ -161,7 +179,7 @@ export class CotizacionesServicio {
   async listar(s: SesionActiva) {
     const filas = await this.bd.con(s, (tx) =>
       tx.cotizacion.findMany({
-        orderBy: [{ anio: 'desc' }, { correlativo: 'desc' }],
+        orderBy: [{ anio: 'desc' }, { correlativo: 'desc' }, { revision: 'desc' }],
         include: { proyecto: PROYECTO },
       }),
     );
@@ -170,6 +188,9 @@ export class CotizacionesServicio {
       numero: numero(c),
       titulo: c.titulo,
       estado: c.estado,
+      reemplazada: filas.some(
+        (o) => o.anio === c.anio && o.correlativo === c.correlativo && o.revision > c.revision && o.estado === 'APROBADA',
+      ),
       moneda: c.moneda,
       version: c.version,
       proyecto: c.proyecto,
@@ -185,9 +206,13 @@ export class CotizacionesServicio {
     return this.bd.con(s, async (tx) => this.presentar(await this.obtener(tx, id), s));
   }
 
+  private bloquearNumeros(tx: Tx, s: SesionActiva) {
+    return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`cotizacion:${s.empresaId}`}, 0))`;
+  }
+
   /** Correlativo anual por empresa, sin saltos ni repetidos. */
   private async siguienteNumero(tx: Tx, s: SesionActiva) {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`cotizacion:${s.empresaId}`}, 0))`;
+    await this.bloquearNumeros(tx, s);
     const anio = Number(
       new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'America/Lima' }).format(new Date()),
     );
@@ -295,7 +320,14 @@ export class CotizacionesServicio {
       const anterior = await this.abrir(tx, id, dto.version);
       await tx.cotizacion.update({
         where: { id },
-        data: { titulo: dto.titulo ?? null, notas: dto.notas ?? null, areas: dto.areas, ...dto.margenes },
+        data: {
+          titulo: dto.titulo ?? null,
+          notas: dto.notas ?? null,
+          ...(dto.condiciones === undefined ? {} : { condiciones: dto.condiciones }),
+          ...(dto.validezDias ? { validezDias: dto.validezDias } : {}),
+          areas: dto.areas,
+          ...dto.margenes,
+        },
       });
 
       const secciones = new Map(anterior.secciones.map((x) => [x.id, x]));
@@ -332,6 +364,7 @@ export class CotizacionesServicio {
   cambiarEstado(s: SesionActiva, id: string, { estado, version }: EstadoDto) {
     return this.bd.con(s, async (tx) => {
       const anterior = await this.obtener(tx, id);
+      if (anterior.estado === 'APROBADA') throw new ConflictException(YA_APROBADA);
       exigirVersion(
         await tx.cotizacion.updateMany({
           where: { id, version },
@@ -342,47 +375,145 @@ export class CotizacionesServicio {
     });
   }
 
+  aprobar(s: SesionActiva, id: string, { version, aceptaSimulados }: AprobarDto) {
+    return this.bd.con(s, async (tx) => {
+      const c = await this.abrir(tx, id, version);
+      const datos = datosDe(c);
+      const r = calcularCotizacion(datos);
+      const { simuladas, sinMetrado, sinPrecio, incompletas } = revisarCotizacion(datos, r);
+      const nombres = (ids: string[]) => {
+        const l = c.partidas.filter((p) => ids.includes(p.id)).map((p) => p.nombre);
+        return l.slice(0, 4).join(', ') + (l.length > 4 ? ` y ${l.length - 4} más` : '');
+      };
+      if (sinMetrado.length)
+        throw new BadRequestException(`Falta el metrado de: ${nombres(sinMetrado)}. Escríbalo o desmarque la partida`);
+      if (sinPrecio.length || incompletas.length)
+        throw new BadRequestException(
+          `Falta cotizar: ${nombres([...sinPrecio, ...incompletas])}. Escriba el precio o desmarque la partida`,
+        );
+      if (Number(r.total) === 0) throw new BadRequestException('La cotización no tiene importe');
+      if (simuladas.length && !aceptaSimulados)
+        throw new BadRequestException(`${simuladas.length} partidas usan precios simulados. Reemplácelos o acéptelos al aprobar`);
+      await tx.cotizacion.update({
+        where: { id },
+        data: {
+          estado: 'APROBADA',
+          aprobadoPor: s.nombre,
+          aprobadoEn: new Date(),
+          emision: (await this.emisionDe(tx, s, c)) as unknown as Prisma.InputJsonObject,
+          costoDirecto: r.costoDirecto,
+          total: r.total,
+        },
+      });
+      const aprobada = await this.obtener(tx, id);
+      const cambios = resumirCambios(c, aprobada);
+      await auditar(tx, s, {
+        accion: 'cotizacion.aprobar',
+        entidad: 'cotizacion',
+        entidadId: id,
+        anterior: cambios.anterior,
+        nuevo: { ...cambios.nuevo, ...(simuladas.length ? { preciosSimulados: simuladas.length } : {}) },
+      });
+      return this.presentar(aprobada, s);
+    });
+  }
+
+  private async emisionDe(tx: Tx, s: SesionActiva, c: Completa): Promise<Emision> {
+    const e = await tx.empresa.findUniqueOrThrow({ where: { id: s.empresaId } });
+    const p = await tx.proyecto.findUniqueOrThrow({ where: { id: c.proyectoId }, include: { cliente: true } });
+    const { razonSocial, ruc, direccion, telefono, correo, representanteLegal } = e;
+    const { nombre, tipoDocumento, documento, contacto, direccion: domicilio } = p.cliente;
+    return {
+      empresa: { razonSocial, ruc, direccion, telefono, correo, representanteLegal },
+      cliente: { nombre, tipoDocumento, documento, contacto, direccion: domicilio },
+      proyecto: { nombre: p.nombre, ubicacion: p.ubicacion, tipoObra: p.tipoObra },
+    };
+  }
+
+  /** Lo que se imprime. Una aprobada usa los datos del día en que se aprobó. */
+  documento(s: SesionActiva, id: string) {
+    return this.bd.con(s, async (tx) => {
+      const c = await this.obtener(tx, id);
+      const datos = datosDe(c);
+      const emision = (c.emision as unknown as Emision | null) ?? (await this.emisionDe(tx, s, c));
+      return armarDocumento({ ...c, numero: numero(c), datos, calculo: calcularCotizacion(datos), emision });
+    });
+  }
+
+  /** Copia editable de una aprobada, con el mismo número. */
+  nuevaVersion(s: SesionActiva, id: string) {
+    return this.bd.con(s, async (tx) => {
+      // El mismo candado de los números: dos personas no crean la misma versión.
+      await this.bloquearNumeros(tx, s);
+      const origen = await this.obtener(tx, id);
+      if (origen.estado !== 'APROBADA')
+        throw new ConflictException('Solo se crea una versión nueva de una cotización aprobada');
+      const abierta = origen.versiones.find((v) => v.estado === 'BORRADOR');
+      if (abierta) throw new ConflictException(`La versión ${abierta.revision} ya está en borrador. Continúe con ella`);
+      return this.clonar(tx, s, origen, 'cotizacion.version', {
+        revision: Math.max(...origen.versiones.map((v) => v.revision)) + 1,
+        titulo: origen.titulo,
+      });
+    });
+  }
+
   duplicar(s: SesionActiva, id: string) {
     return this.bd.con(s, async (tx) => {
       const origen = await this.obtener(tx, id);
-      const { proyecto: _, plano: __, secciones, partidas, ...datos } = origen;
-      const nuevoId = randomUUID();
-      const ids = new Map(secciones.map((x) => [x.id, randomUUID()]));
-      await tx.cotizacion.create({
-        data: {
-          ...datos,
-          id: nuevoId,
-          ...(await this.siguienteNumero(tx, s)),
-          titulo: `${origen.titulo ?? numero(origen)} (copia)`.slice(0, 120),
-          estado: 'BORRADOR',
-          version: 1,
-          creadoPor: s.nombre,
-          creadoEn: undefined,
-          actualizadoEn: undefined,
-        },
+      return this.clonar(tx, s, origen, 'cotizacion.duplicar', {
+        ...(await this.siguienteNumero(tx, s)),
+        revision: 1,
+        titulo: `${origen.titulo ?? numero(origen)} (copia)`.slice(0, 120),
       });
-      for (const principales of [true, false])
-        await tx.cotizacionSeccion.createMany({
-          data: secciones
-            .filter((x) => !x.padreId === principales)
-            .map((x) => ({
-              ...x,
-              id: ids.get(x.id)!,
-              cotizacionId: nuevoId,
-              padreId: x.padreId && ids.get(x.padreId)!,
-            })),
-        });
-      await tx.cotizacionPartida.createMany({
-        data: partidas.map((p) => ({
-          ...p,
-          id: randomUUID(),
-          cotizacionId: nuevoId,
-          seccionId: ids.get(p.seccionId)!,
-          apu: json(p.apu as unknown as ApuCopiado | null),
-        })),
-      });
-      return this.cerrar(tx, s, nuevoId, 'cotizacion.duplicar', null, { origen: numero(origen) });
     });
+  }
+
+  private async clonar(
+    tx: Tx,
+    s: SesionActiva,
+    origen: Completa,
+    accion: string,
+    cambios: { revision: number; titulo: string | null; anio?: number; correlativo?: number },
+  ) {
+    const { proyecto: _, plano: __, versiones: ___, secciones, partidas, ...datos } = origen;
+    const nuevoId = randomUUID();
+    const ids = new Map(secciones.map((x) => [x.id, randomUUID()]));
+    await tx.cotizacion.create({
+      data: {
+        ...datos,
+        id: nuevoId,
+        ...cambios,
+        estado: 'BORRADOR',
+        aprobadoPor: null,
+        aprobadoEn: null,
+        emision: Prisma.DbNull,
+        version: 1,
+        creadoPor: s.nombre,
+        creadoEn: undefined,
+        actualizadoEn: undefined,
+      },
+    });
+    for (const principales of [true, false])
+      await tx.cotizacionSeccion.createMany({
+        data: secciones
+          .filter((x) => !x.padreId === principales)
+          .map((x) => ({
+            ...x,
+            id: ids.get(x.id)!,
+            cotizacionId: nuevoId,
+            padreId: x.padreId && ids.get(x.padreId)!,
+          })),
+      });
+    await tx.cotizacionPartida.createMany({
+      data: partidas.map((p) => ({
+        ...p,
+        id: randomUUID(),
+        cotizacionId: nuevoId,
+        seccionId: ids.get(p.seccionId)!,
+        apu: json(p.apu as unknown as ApuCopiado | null),
+      })),
+    });
+    return this.cerrar(tx, s, nuevoId, accion, null, { origen: numero(origen) });
   }
 
   agregar(s: SesionActiva, id: string, dto: AgregarPartidaDto) {
@@ -516,6 +647,8 @@ function resumirCambios(anterior: Completa | null, nuevo: Completa) {
         nombre: c.proyecto.nombre,
         titulo: c.titulo,
         notas: c.notas,
+        condiciones: c.condiciones,
+        validezDias: c.validezDias,
         estado: c.estado,
         areas: c.areas,
         ...Object.fromEntries(TASAS.map((t) => [t, c[t]])),

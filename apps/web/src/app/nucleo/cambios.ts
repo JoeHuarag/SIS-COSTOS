@@ -41,6 +41,8 @@ const NOMBRES: Record<string, string> = {
   cliente: 'Cliente',
   tipoObra: 'Tipo de obra',
   titulo: 'Título',
+  condiciones: 'Condiciones',
+  validezDias: 'Validez (días)',
   estado: 'Estado',
   areas: 'Área por piso (m²)',
   contingencia: 'Contingencia',
@@ -52,6 +54,7 @@ const NOMBRES: Record<string, string> = {
   total: 'Total',
   origen: 'Copiada de',
   partidas: 'Partidas',
+  preciosSimulados: 'Aprobada con precios simulados (partidas)',
 };
 
 const texto = (v: unknown): string => {

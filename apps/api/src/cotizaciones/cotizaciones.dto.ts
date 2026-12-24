@@ -12,6 +12,7 @@ import {
   IsUUID,
   Length,
   Matches,
+  Max,
   MaxLength,
   Min,
   ValidateIf,
@@ -68,6 +69,9 @@ export class PartidaCotizadaDto {
 export class GuardarCotizacionDto extends VersionDto {
   @VacioANulo() @IsOptional() @IsString() @MaxLength(120) titulo?: string | null;
   @VacioANulo() @IsOptional() @IsString() @MaxLength(2000) notas?: string | null;
+  /** Salen en el documento del cliente. */
+  @VacioANulo() @IsOptional() @IsString() @MaxLength(2000) condiciones?: string | null;
+  @IsOptional() @IsInt() @Min(1) @Max(365) validezDias?: number;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(60) @EsArea() areas: string[];
   @IsOptional() @ValidateNested() @Type(() => MargenesDto) margenes?: MargenesDto;
   @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => SeccionDto)
@@ -86,6 +90,11 @@ export class AgregarPartidaDto extends VersionDto {
   unidad?: string;
   @ValidateIf((o: AgregarPartidaDto) => !o.catalogoId) @EsDecimal(9, 2) precio?: string;
   @ValidateIf((o: AgregarPartidaDto) => !o.catalogoId) @EsDecimal(9, 3) metrado?: string;
+}
+
+export class AprobarDto extends VersionDto {
+  /** Consta en el historial que se aprobó sabiendo que hay precios simulados. */
+  @IsOptional() @IsBoolean() aceptaSimulados?: boolean;
 }
 
 export class EstadoDto extends VersionDto {

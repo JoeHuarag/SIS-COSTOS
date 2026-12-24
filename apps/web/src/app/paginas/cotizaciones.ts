@@ -10,7 +10,7 @@ import { MatInputModule } from '@angular/material/input';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Sesion } from '../nucleo/api';
 import { coincide, importe } from '../nucleo/catalogo';
-import type { CotizacionResumen } from '../nucleo/cotizacion';
+import { type CotizacionResumen, NOMBRE_ESTADO } from '../nucleo/cotizacion';
 import { nuevaCotizacion } from './dialogo-nueva-cotizacion';
 
 @Component({
@@ -60,9 +60,13 @@ import { nuevaCotizacion } from './dialogo-nueva-cotizacion';
                 <a class="font-medium text-acento hover:underline" [routerLink]="['/cotizaciones', c.id]">{{
                   c.numero
                 }}</a>
-                @if (c.estado === 'ANULADA') {
-                  <div class="text-inactivo">Anulada</div>
-                }
+                <div
+                  [class.text-inactivo]="c.estado === 'ANULADA'"
+                  [class.text-acento]="c.estado === 'APROBADA' && !c.reemplazada"
+                  [class.text-tenue]="c.estado === 'BORRADOR' || c.reemplazada"
+                >
+                  {{ c.reemplazada && c.estado === 'APROBADA' ? 'Reemplazada' : estado[c.estado] }}
+                </div>
               </td>
               <td>
                 <span class="font-medium">{{ c.proyecto.nombre }}</span>
@@ -109,6 +113,7 @@ export class Cotizaciones {
   protected readonly editable = this.sesion.puede('cotizaciones.editar');
   protected readonly conMargenes = this.sesion.puede('cotizaciones.margenes');
   protected readonly importe = importe;
+  protected readonly estado = NOMBRE_ESTADO;
   private readonly cotizaciones = signal<CotizacionResumen[]>([]);
   protected readonly cargando = signal(true);
   protected readonly busqueda = signal('');

@@ -3,24 +3,29 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
   ParseUUIDPipe,
   Post,
   Put,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Requiere } from '../auth/guardia.js';
 import { Sesion, type SesionActiva } from '../auth/sesion.js';
 import {
   AgregarPartidaDto,
+  AprobarDto,
   CrearCotizacionDto,
   EstadoDto,
   GuardarCotizacionDto,
   VersionDto,
 } from './cotizaciones.dto.js';
 import { CotizacionesServicio } from './cotizaciones.servicio.js';
+import { crearExcel } from './excel.js';
+import { crearPdf } from './pdf.js';
 
 export { CotizacionesServicio };
 
@@ -61,6 +66,40 @@ export class CotizacionesController {
   @Requiere('cotizaciones.ver', 'cotizaciones.editar')
   cambiarEstado(@Sesion() s: SesionActiva, @Param('id', ParseUUIDPipe) id: string, @Body() dto: EstadoDto) {
     return this.servicio.cambiarEstado(s, id, dto);
+  }
+
+  /** Fija la cotización para siempre. Un cambio posterior es una nueva versión. */
+  @Post(':id/aprobar')
+  @HttpCode(200)
+  @Requiere('cotizaciones.ver', 'cotizaciones.margenes', 'cotizaciones.aprobar')
+  aprobar(@Sesion() s: SesionActiva, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AprobarDto) {
+    return this.servicio.aprobar(s, id, dto);
+  }
+
+  @Post(':id/version')
+  @Requiere('cotizaciones.ver', 'cotizaciones.editar')
+  nuevaVersion(@Sesion() s: SesionActiva, @Param('id', ParseUUIDPipe) id: string) {
+    return this.servicio.nuevaVersion(s, id);
+  }
+
+  @Get(':id/pdf')
+  @Requiere('cotizaciones.ver', 'cotizaciones.margenes')
+  async pdf(@Sesion() s: SesionActiva, @Param('id', ParseUUIDPipe) id: string) {
+    const d = await this.servicio.documento(s, id);
+    return new StreamableFile(await crearPdf(d), {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${d.numero}.pdf"`,
+    });
+  }
+
+  @Get(':id/excel')
+  @Requiere('cotizaciones.ver', 'cotizaciones.margenes')
+  async excel(@Sesion() s: SesionActiva, @Param('id', ParseUUIDPipe) id: string) {
+    const d = await this.servicio.documento(s, id);
+    return new StreamableFile(crearExcel(d), {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: `attachment; filename="${d.numero}.xlsx"`,
+    });
   }
 
   @Post(':id/duplicar')

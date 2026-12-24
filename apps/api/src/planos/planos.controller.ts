@@ -35,6 +35,7 @@ import {
 } from 'class-validator';
 import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
+import { numero } from '../cotizaciones/numero.js';
 import { Requiere } from '../auth/guardia.js';
 import { Sesion, type SesionActiva } from '../auth/sesion.js';
 import { auditar } from '../comun/auditar.js';
@@ -88,7 +89,7 @@ export class GuardarPlanoDto {
 
 const DETALLE = {
   proyecto: { select: { id: true, nombre: true, cliente: { select: { nombre: true } } } },
-  cotizaciones: { select: { id: true, anio: true, correlativo: true }, orderBy: { creadoEn: 'asc' } },
+  cotizaciones: { select: { id: true, anio: true, correlativo: true, revision: true }, orderBy: { creadoEn: 'asc' } },
 } satisfies Prisma.PlanoInclude;
 
 const presentar = ({
@@ -100,7 +101,7 @@ const presentar = ({
   ...resumenDe(p),
   cotizaciones: cotizaciones.map((c) => ({
     id: c.id,
-    numero: `COT-${c.anio}-${String(c.correlativo).padStart(4, '0')}`,
+    numero: numero(c),
   })),
 });
 

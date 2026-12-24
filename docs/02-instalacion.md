@@ -90,7 +90,20 @@ El desperdicio aumenta el consumo. Las horas por jornada se cambian en *Empresa*
 
 La estimación de cada partida (método, cantidad base y si entra encendida) se cambia en *Partidas y APU*, y rige para las cotizaciones nuevas. Una partida sin estimación y no encendida ya no se copia a las cotizaciones nuevas: se agrega desde el catálogo.
 
-Aún no se puede aprobar, versionar ni exportar una cotización.
+### Aprobar y entregar
+
+1. En *Para el cliente* escriba la validez, la forma de pago, el plazo y lo que no incluye.
+2. *Descargar* genera el PDF para el cliente y un Excel con fórmulas. Mientras no esté aprobada, ambos dicen BORRADOR.
+3. *Aprobar* cierra la cotización. No se puede modificar ni anular, tampoco desde la base de datos.
+4. Para cambiar algo después, pulse *Nueva versión*: copia todo con el mismo número y termina en V2, V3, etc. La anterior se conserva y figura como *Reemplazada* cuando se aprueba la nueva.
+
+| Regla | Detalle |
+|---|---|
+| No deja aprobar | Si una partida incluida tiene metrado cero, precio cero o insumos por cotizar |
+| Precios simulados | Pide aceptarlos y queda anotado en el historial. Reemplácelos antes de entregar a un cliente |
+| Quién aprueba | Administrador e ingeniero de costos. Se cambia en *Roles* |
+| Datos del documento | Los de la empresa, el cliente y la obra quedan fijos al aprobar. Complete antes el RUC y la dirección en *Empresa* |
+| Qué ve el cliente | Partidas, precios unitarios, gastos generales y utilidad. No salen las notas internas ni el detalle de insumos |
 
 ## Cotizar desde un plano
 

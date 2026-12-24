@@ -1,6 +1,7 @@
+import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { calcularCotizacion, type Rubro, RUBROS, type Tasa } from '@construct-cost/motor-calculo';
+import { calcularCotizacion, revisarCotizacion, type Rubro, RUBROS, type Tasa } from '@construct-cost/motor-calculo';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
@@ -16,6 +17,7 @@ import {
   advertencias,
   type Cotizacion,
   type Margenes,
+  NOMBRE_ESTADO,
   NOMBRE_OBRA,
   paraCalcular,
   type PartidaCotizada,
@@ -37,6 +39,7 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
 @Component({
   selector: 'cc-cotizacion',
   imports: [
+    DatePipe,
     FormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -62,11 +65,47 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
               <span class="font-medium text-inactivo">Anulada</span>
             }
           </p>
-        </div>
-        @if (puedeEditar) {
-          @if (editable()) {
-            <button mat-stroked-button (click)="agregar()"><mat-icon>add</mat-icon>Agregar partida</button>
+          @if (c.estado === 'APROBADA') {
+            <p class="mt-1 flex items-center gap-2 font-medium text-acento">
+              <mat-icon aria-hidden="true">lock</mat-icon>
+              Aprobada por {{ c.aprobadoPor }} el {{ c.aprobadoEn | date: 'dd/MM/yyyy' }}
+            </p>
           }
+          @if (c.versiones.length > 1) {
+            <p class="mt-1 flex flex-wrap gap-x-4">
+              @for (v of c.versiones; track v.id) {
+                @if (v.id === c.id) {
+                  <span class="font-medium">Versión {{ v.revision }}</span>
+                } @else {
+                  <a class="text-acento hover:underline" [routerLink]="['/cotizaciones', v.id]"
+                    >Versión {{ v.revision }}, {{ nombreEstado[v.estado].toLowerCase() }}</a
+                  >
+                }
+              }
+            </p>
+          }
+        </div>
+        @if (editable()) {
+          <button mat-stroked-button (click)="agregar()"><mat-icon>add</mat-icon>Agregar partida</button>
+        }
+        @if (c.margenes) {
+          <button mat-stroked-button [matMenuTriggerFor]="descargas" [disabled]="ocupado()">
+            <mat-icon>download</mat-icon>Descargar
+          </button>
+          <mat-menu #descargas="matMenu" xPosition="before">
+            <button mat-menu-item (click)="descargar('pdf')">PDF para el cliente</button>
+            <button mat-menu-item (click)="descargar('excel')">Excel con fórmulas</button>
+          </mat-menu>
+        }
+        @if (c.estado === 'BORRADOR' && c.margenes && puedeAprobar) {
+          <button mat-stroked-button [disabled]="ocupado()" (click)="aprobar()">
+            <mat-icon>lock</mat-icon>Aprobar
+          </button>
+        }
+        @if (c.estado === 'APROBADA' && puedeEditar && !enBorrador()) {
+          <button mat-flat-button [disabled]="ocupado()" (click)="nuevaVersion()">Nueva versión</button>
+        }
+        @if (puedeEditar) {
           <button mat-icon-button [matMenuTriggerFor]="acciones" aria-label="Más acciones">
             <mat-icon>more_vert</mat-icon>
           </button>
@@ -75,9 +114,11 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
               <button mat-menu-item (click)="actualizarPrecios()">Actualizar precios del catálogo</button>
             }
             <button mat-menu-item (click)="duplicar()">Duplicar</button>
-            <button mat-menu-item (click)="cambiarEstado()">
-              {{ c.estado === 'ANULADA' ? 'Reactivar' : 'Anular' }}
-            </button>
+            @if (c.estado !== 'APROBADA') {
+              <button mat-menu-item (click)="cambiarEstado()">
+                {{ c.estado === 'ANULADA' ? 'Reactivar' : 'Anular' }}
+              </button>
+            }
           </mat-menu>
         }
       </div>
@@ -432,6 +473,38 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
         }
       </div>
 
+      <section class="panel mt-5 p-5" aria-labelledby="t-cliente">
+        <h2 id="t-cliente" class="text-lg font-semibold">Para el cliente</h2>
+        <p class="mt-1 text-tenue">Sale en el PDF y en el Excel.</p>
+        <div class="mt-3 grid gap-x-4 md:grid-cols-6">
+          <mat-form-field class="md:col-span-1">
+            <mat-label>Validez</mat-label>
+            <input
+              matInput
+              type="number"
+              min="1"
+              max="365"
+              class="text-right"
+              [disabled]="!editable()"
+              [ngModel]="c.validezDias"
+              (ngModelChange)="cambiar({ validezDias: $event })"
+            />
+            <span matTextSuffix>&nbsp;días</span>
+          </mat-form-field>
+          <mat-form-field class="md:col-span-5">
+            <mat-label>Condiciones: forma de pago, plazo y lo que no incluye</mat-label>
+            <textarea
+              matInput
+              rows="4"
+              maxlength="2000"
+              [disabled]="!editable()"
+              [ngModel]="c.condiciones"
+              (ngModelChange)="cambiar({ condiciones: $event })"
+            ></textarea>
+          </mat-form-field>
+        </div>
+      </section>
+
       <div
         class="sticky bottom-0 z-10 -mx-4 mt-6 flex flex-wrap items-center gap-x-8 gap-y-2 border-t border-linea bg-panel px-4 py-3 md:-mx-7 md:px-7"
       >
@@ -487,11 +560,14 @@ export class CotizacionPagina implements ConCambios {
   private readonly api = inject(Api);
   private readonly dialogo = inject(MatDialog);
   private readonly router = inject(Router);
-  protected readonly puedeEditar = inject(Sesion).puede('cotizaciones.editar');
+  private readonly sesion = inject(Sesion);
+  protected readonly puedeEditar = this.sesion.puede('cotizaciones.editar');
+  protected readonly puedeAprobar = this.sesion.puede('cotizaciones.aprobar');
   readonly id = input.required<string>();
 
   protected readonly importe = importe;
   protected readonly obra = NOMBRE_OBRA;
+  protected readonly nombreEstado = NOMBRE_ESTADO;
   protected readonly adicionales = ADICIONALES;
   protected readonly borrador = signal<Cotizacion | null>(null);
   protected readonly sucio = signal(false);
@@ -503,6 +579,9 @@ export class CotizacionPagina implements ConCambios {
   /** Lo que se apaga sigue a la vista hasta salir, para poder corregir un clic. */
   private readonly recientes = signal<ReadonlySet<string>>(new Set());
 
+  protected readonly enBorrador = computed(() =>
+    this.borrador()?.versiones.some((v) => v.estado === 'BORRADOR'),
+  );
   protected readonly editable = computed(
     () => this.puedeEditar && this.borrador()?.estado === 'BORRADOR',
   );
@@ -513,7 +592,7 @@ export class CotizacionPagina implements ConCambios {
   });
   protected readonly avisos = computed(() => {
     const c = this.borrador();
-    return c ? advertencias(c, this.calculo()!) : [];
+    return c?.estado === 'BORRADOR' ? advertencias(c, this.calculo()!) : [];
   });
   protected readonly apagadas = computed(
     () => this.borrador()?.partidas.filter((p) => !p.incluida).length ?? 0,
@@ -599,7 +678,7 @@ export class CotizacionPagina implements ConCambios {
 
   protected readonly difiereDelPlano = computed(() => {
     const c = this.borrador();
-    if (!c?.plano || c.plano.pendientes.length) return false;
+    if (c?.estado !== 'BORRADOR' || !c.plano || c.plano.pendientes.length) return false;
     const { areas } = c.plano;
     return areas.length !== c.areas.length || areas.some((a, i) => Number(a) !== Number(c.areas[i]));
   });
@@ -653,6 +732,8 @@ export class CotizacionPagina implements ConCambios {
   }
 
   private error(c: Cotizacion): string | null {
+    if (!Number.isInteger(c.validezDias) || c.validezDias < 1 || c.validezDias > 365)
+      return 'La validez va de 1 a 365 días';
     if (c.areas.some((a) => !/^\d{1,6}(\.\d{1,2})?$/.test(a) || !Number(a)))
       return 'Revise el área: debe ser mayor que cero, con hasta 2 decimales';
     for (const p of c.partidas) {
@@ -684,6 +765,8 @@ export class CotizacionPagina implements ConCambios {
           version: c.version,
           titulo: c.titulo,
           notas: c.notas,
+          condiciones: c.condiciones,
+          validezDias: c.validezDias,
           areas: c.areas,
           ...(c.margenes ? { margenes: c.margenes } : {}),
           secciones: c.secciones.map(({ id, incluida }) => ({ id, incluida })),
@@ -749,6 +832,53 @@ export class CotizacionPagina implements ConCambios {
         () => this.api.enviar('POST', `cotizaciones/${id}/actualizacion`, { version }),
         'Precios actualizados',
       );
+    } catch (e) {
+      this.api.avisarError(e);
+    }
+  }
+
+  protected async descargar(tipo: 'pdf' | 'excel') {
+    if (!(await this.sinPendientes())) return;
+    const { id, numero } = this.borrador()!;
+    this.ocupado.set(true);
+    try {
+      await this.api.descargar(`cotizaciones/${id}/${tipo}`, `${numero}.${tipo === 'pdf' ? 'pdf' : 'xlsx'}`);
+    } catch (e) {
+      this.api.avisarError(e);
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+
+  protected async aprobar() {
+    if (!(await this.sinPendientes())) return;
+    const c = this.borrador()!;
+    const { simuladas } = revisarCotizacion(paraCalcular(c), this.calculo()!);
+    const aviso = simuladas.length
+      ? `\n\nAtención: ${simuladas.length} partidas usan precios simulados, que no son cotizaciones reales de un proveedor.`
+      : '';
+    const total = importe(this.calculo()!.total);
+    if (
+      !confirm(
+        `¿Aprobar ${c.numero} por S/ ${total}?\n\nQueda cerrada: no se podrá modificar ni anular. Para cambiar algo se crea una versión nueva.${aviso}`,
+      )
+    )
+      return;
+    await this.aplicar(
+      () =>
+        this.api.enviar('POST', `cotizaciones/${c.id}/aprobar`, {
+          version: c.version,
+          aceptaSimulados: simuladas.length > 0,
+        }),
+      'Cotización aprobada',
+    );
+  }
+
+  protected async nuevaVersion() {
+    try {
+      const c = await this.api.enviar<Cotizacion>('POST', `cotizaciones/${this.id()}/version`);
+      await this.router.navigate(['/cotizaciones', c.id]);
+      this.api.avisar(`Se creó ${c.numero}. Ya puede modificarla`);
     } catch (e) {
       this.api.avisarError(e);
     }

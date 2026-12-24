@@ -61,12 +61,12 @@ const ESPECIALIDADES = [
 const MANO_OBRA = 'Mano de obra (tarifa única)';
 const FUENTE = 'Excel de referencia';
 
-/** Suma a los roles iniciales los permisos de esos grupos, sin quitar ninguno. */
+/** Suma a los roles iniciales los permisos de esos grupos, o esos permisos, sin quitar ninguno. */
 export async function sumarPermisos(tx: Tx, grupos: readonly string[]) {
   for (const inicial of ROLES_INICIALES) {
     const rol = await tx.rol.findFirst({ where: { codigo: inicial.codigo } });
     const nuevos = inicial.permisos.filter(
-      (p) => grupos.some((g) => p.startsWith(`${g}.`)) && !rol?.permisos.includes(p),
+      (p) => grupos.some((g) => p === g || p.startsWith(`${g}.`)) && !rol?.permisos.includes(p),
     );
     if (rol && nuevos.length)
       await tx.rol.update({

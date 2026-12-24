@@ -97,6 +97,15 @@ export class Api {
   leerArchivo(ruta: string): Promise<Blob> {
     return firstValueFrom(this.http.get(`/api/v1/${ruta}`, { responseType: 'blob' }));
   }
+  /** Guarda en la carpeta de descargas. */
+  async descargar(ruta: string, nombre: string): Promise<void> {
+    const url = URL.createObjectURL(await this.leerArchivo(ruta));
+    const enlace = document.createElement('a');
+    enlace.href = url;
+    enlace.download = nombre;
+    enlace.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
   enviar<T = void>(
     metodo: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     ruta: string,
