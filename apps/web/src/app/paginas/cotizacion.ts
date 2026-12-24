@@ -147,6 +147,22 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
               >Los pisos tienen áreas distintas</mat-checkbox
             >
           }
+          @if (c.plano; as p) {
+            <p class="mt-1 flex flex-wrap items-center gap-x-3 md:col-span-6">
+              <span
+                >Áreas medidas en
+                <a class="font-medium break-words text-acento hover:underline" [routerLink]="['/planos', p.id]">{{
+                  p.nombre
+                }}</a></span
+              >
+              @if (difiereDelPlano()) {
+                <span class="text-aviso">El plano mide {{ p.areas.join(', ') }} m²</span>
+                @if (editable()) {
+                  <button mat-button (click)="usarPlano()">Usar áreas del plano</button>
+                }
+              }
+            </p>
+          }
         </div>
       </section>
 
@@ -579,6 +595,18 @@ export class CotizacionPagina implements ConCambios {
     this.distintas.set(si);
     const { areas } = this.borrador()!;
     if (!si && new Set(areas).size > 1) this.cambiar({ areas: areas.map(() => areas[0]!) });
+  }
+
+  protected readonly difiereDelPlano = computed(() => {
+    const c = this.borrador();
+    if (!c?.plano || c.plano.pendientes.length) return false;
+    const { areas } = c.plano;
+    return areas.length !== c.areas.length || areas.some((a, i) => Number(a) !== Number(c.areas[i]));
+  });
+  protected usarPlano() {
+    const { areas } = this.borrador()!.plano!;
+    this.distintas.set(new Set(areas).size > 1);
+    this.cambiar({ areas });
   }
 
   protected cambiarMargenes(m: Partial<Margenes>) {

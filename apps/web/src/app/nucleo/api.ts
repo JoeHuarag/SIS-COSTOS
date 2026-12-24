@@ -94,6 +94,9 @@ export class Api {
   leer<T>(ruta: string): Promise<T> {
     return firstValueFrom(this.http.get<T>(`/api/v1/${ruta}`));
   }
+  leerArchivo(ruta: string): Promise<Blob> {
+    return firstValueFrom(this.http.get(`/api/v1/${ruta}`, { responseType: 'blob' }));
+  }
   enviar<T = void>(
     metodo: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     ruta: string,

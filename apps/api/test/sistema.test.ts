@@ -653,6 +653,64 @@ describe('cotizaciones', () => {
     expect(r.status).toBe(200);
   });
 
+  it('mide un plano y cotiza con sus áreas', async () => {
+    const subir = (cuerpo: BodyInit, nombre = 'casa.pdf', n = admin, proyecto = proyectoId) =>
+      n.pedir(`/api/v1/planos?${new URLSearchParams({ proyectoId: proyecto, nombre })}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/octet-stream', 'x-csrf-token': n.csrf },
+        body: cuerpo,
+      });
+    const contenido = `%PDF-1.7 ${'x'.repeat(20 * 1024 * 1024)}`;
+    let r = await subir(contenido);
+    expect(r.status).toBe(201);
+    type P = { id: string; version: number; areas: string[]; pendientes: string[]; tipo: string };
+    let p = (await r.json()) as P;
+    expect(p).toMatchObject({ tipo: 'application/pdf', areas: [], version: 1 });
+    r = await admin.api('GET', `planos/${p.id}/archivo`);
+    expect(r.headers.get('content-disposition')).toContain('attachment');
+    expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(await r.text()).toBe(contenido);
+
+    expect((await subir('<html><script>alert(1)</script>')).status).toBe(400);
+    expect((await subir(Buffer.alloc(25.5 * 1024 * 1024))).status).toBe(413);
+    expect((await subir('%PDF-', 'a.pdf', admin, crypto.randomUUID())).status).toBe(404);
+
+    const caja = (w: number, h: number) => [[0, 0], [w, 0], [w, h], [0, h]];
+    const medida = { id: crypto.randomUUID(), pagina: 1, tipo: 'AREA', nombre: 'Típico', pisos: [1, 2, 3], puntos: caja(200, 200) };
+    const datos = { version: 1, nombre: 'casa.pdf', escalas: [{ pagina: 1, a: [0, 0], b: [100, 0], metros: '5' }], medidas: [medida] };
+    for (const malo of [
+      { medidas: [{ ...medida, puntos: [[0, 0], [1, '2']] }] },
+      { medidas: [{ ...medida, pisos: [0] }] },
+      { escalas: [{ ...datos.escalas[0], metros: '-5' }] },
+    ])
+      expect((await admin.api('PUT', `planos/${p.id}`, { ...datos, ...malo })).status, JSON.stringify(malo)).toBe(400);
+    r = await admin.api('PUT', `planos/${p.id}`, datos);
+    expect(r.status).toBe(200);
+    p = (await r.json()) as P;
+    expect(p).toMatchObject({ areas: ['100.00', '100.00', '100.00'], pendientes: [], version: 2 });
+    expect((await admin.api('PUT', `planos/${p.id}`, datos)).status).toBe(409);
+
+    r = await admin.api('POST', 'cotizaciones', { proyectoId, planoId: p.id, areas: p.areas });
+    expect(r.status).toBe(201);
+    const c = (await r.json()) as Cotizacion & { plano: P };
+    expect(c.plano).toMatchObject({ id: p.id, areas: p.areas });
+    expect(c.calculo.total).toBe('547432.82');
+    r = await admin.api('POST', `cotizaciones/${c.id}/duplicar`);
+    expect(r.status).toBe(201);
+    expect((await admin.api('DELETE', `planos/${p.id}`)).status).toBe(409);
+
+    const { navegador: consulta } = await crearUsuario(rol('consulta').id, 'consulta-plano');
+    expect((await consulta.api('GET', `planos/${p.id}/archivo`)).status).toBe(200);
+    expect((await subir('%PDF-', 'a.pdf', consulta)).status).toBe(403);
+    expect((await consulta.api('DELETE', `planos/${p.id}`)).status).toBe(403);
+    const { navegador: inspector } = await crearUsuario(rol('inspector').id, 'inspector-plano');
+    expect((await inspector.api('GET', `planos/${p.id}/archivo`)).status).toBe(403);
+
+    const libre = (await (await subir('%PDF-1.4', 'otro.pdf')).json()) as P;
+    expect((await admin.api('DELETE', `planos/${libre.id}`)).status).toBe(204);
+    expect((await admin.api('GET', `planos/${libre.id}`)).status).toBe(404);
+  });
+
   it('sin permiso de márgenes solo se ve el costo directo', async () => {
     const { navegador } = await crearUsuario(rol('supervisor').id, 'supervisor-cot');
     const c = await navegador.json<Cotizacion>(`cotizaciones/${base.id}`);

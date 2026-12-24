@@ -16,6 +16,7 @@ const MENU = [
     grupo: 'Comercial',
     enlaces: [
       { ruta: '/cotizaciones', icono: 'request_quote', nombre: 'Cotizaciones', permiso: 'cotizaciones.ver' },
+      { ruta: '/planos', icono: 'architecture', nombre: 'Planos', permiso: 'cotizaciones.ver' },
       { ruta: '/proyectos', icono: 'apartment', nombre: 'Proyectos', permiso: 'comercial.ver' },
       { ruta: '/clientes', icono: 'handshake', nombre: 'Clientes', permiso: 'comercial.ver' },
     ],
@@ -56,7 +57,7 @@ const MENU = [
         [mode]="movil() ? 'over' : 'side'"
         [opened]="abierto()"
         (openedChange)="abierto.set($event)"
-        class="lateral w-60"
+        class="lateral w-60!"
       >
         <div class="flex h-16 items-center gap-3 px-5">
           <img src="icono.svg" alt="" width="30" height="30" />

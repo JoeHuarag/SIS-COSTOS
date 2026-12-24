@@ -20,6 +20,7 @@ import { exigirVersion } from '../comun/errores-version.js';
 import { Prisma } from '../generado/prisma/client.js';
 import { type ApuCopiado, firmaApu, leerCatalogo } from './copia.js';
 import { elegirPartidas } from './estimacion.js';
+import { resumenDe } from '../planos/resumen.js';
 import type {
   AgregarPartidaDto,
   CrearCotizacionDto,
@@ -38,6 +39,7 @@ const PROYECTO = {
 } as const;
 const DETALLE = {
   proyecto: PROYECTO,
+  plano: { select: { id: true, nombre: true, medidas: true, escalas: true } },
   secciones: { orderBy: { orden: 'asc' } },
   partidas: { orderBy: { orden: 'asc' } },
 } satisfies Prisma.CotizacionInclude;
@@ -98,6 +100,7 @@ export class CotizacionesServicio {
       creadoEn: c.creadoEn,
       actualizadoEn: c.actualizadoEn,
       proyecto: c.proyecto,
+      plano: c.plano && { id: c.plano.id, nombre: c.plano.nombre, ...resumenDe(c.plano) },
       areas: datos.areas,
       margenes: conMargenes(s)
         ? { ...datos.tasas, descuentoModo: datos.descuentoModo, descuento: datos.descuento }
@@ -196,6 +199,10 @@ export class CotizacionesServicio {
     return this.bd.con(s, async (tx) => {
       const proyecto = await tx.proyecto.findUnique({ where: { id: dto.proyectoId } });
       if (!proyecto) throw new NotFoundException('El proyecto no existe');
+      if (dto.planoId) {
+        const plano = await tx.plano.findUnique({ where: { id: dto.planoId }, select: { proyectoId: true } });
+        if (plano?.proyectoId !== proyecto.id) throw new NotFoundException('El plano no existe en este proyecto');
+      }
       const empresa = await tx.empresa.findUniqueOrThrow({ where: { id: s.empresaId } });
       const especialidades = await tx.especialidad.findMany({
         where: { activo: true },
@@ -214,6 +221,7 @@ export class CotizacionesServicio {
           id,
           empresaId: s.empresaId,
           proyectoId: proyecto.id,
+          planoId: dto.planoId ?? null,
           ...(await this.siguienteNumero(tx, s)),
           titulo: dto.titulo,
           moneda: empresa.moneda,
@@ -337,7 +345,7 @@ export class CotizacionesServicio {
   duplicar(s: SesionActiva, id: string) {
     return this.bd.con(s, async (tx) => {
       const origen = await this.obtener(tx, id);
-      const { proyecto: _, secciones, partidas, ...datos } = origen;
+      const { proyecto: _, plano: __, secciones, partidas, ...datos } = origen;
       const nuevoId = randomUUID();
       const ids = new Map(secciones.map((x) => [x.id, randomUUID()]));
       await tx.cotizacion.create({

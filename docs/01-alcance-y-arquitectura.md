@@ -3,6 +3,8 @@
 Estado: propuesta para revisión. Todavía no hay código.
 Referencia funcional: `Vivienda_Area_3D.xlsxAUTOMATIZADO.xlsx` (15 hojas) y el documento de requerimientos.
 
+> **Decisión posterior:** la visita del inspector y la app móvil quedan en pausa. Una cotización empieza cargando un plano, donde se miden las áreas, o escribiendo pisos y metros.
+
 ## 1. Flujo principal
 
 Todo gira alrededor de la cotización. El metrado de la visita la alimenta y la obra nace de ella.

@@ -170,3 +170,22 @@ export async function cargarMaestro(tx: Tx, empresaId: string) {
     ),
   });
 }
+
+/**
+ * Pone las especialidades del catálogo maestro antes que las demás. Si la
+ * empresa ya las movió de su lugar inicial, se respeta su orden.
+ */
+export async function maestroPrimero(tx: Tx) {
+  const todas = await tx.especialidad.findMany({ orderBy: [{ orden: 'asc' }, { codigo: 'asc' }] });
+  const prefijo = todas.map((e) => /^(C\d*M)02\.03$/.exec(e.codigo)?.[1]).find(Boolean);
+  if (!prefijo) return;
+  const codigos = new Set(ESPECIALIDADES_MAESTRO.map(([c]) => prefijo + c));
+  const maestras = todas.filter((e) => codigos.has(e.codigo));
+  const primera = todas.findIndex((e) => codigos.has(e.codigo));
+  const juntas = todas.slice(primera, primera + maestras.length).every((e) => codigos.has(e.codigo));
+  const ordenadas = maestras.every((e, i) => !i || maestras[i - 1]!.codigo < e.codigo);
+  if (!primera || !juntas || !ordenadas) return;
+  const nuevo = [...maestras, ...todas.filter((e) => !codigos.has(e.codigo))];
+  for (const [i, e] of nuevo.entries())
+    await tx.especialidad.update({ where: { id: e.id }, data: { orden: i + 1 } });
+}

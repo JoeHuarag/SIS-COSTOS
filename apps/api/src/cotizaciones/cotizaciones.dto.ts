@@ -27,6 +27,8 @@ const EsArea = () =>
 
 export class CrearCotizacionDto {
   @IsUUID() proyectoId: string;
+  /** Plano del que se midieron las áreas. */
+  @IsOptional() @IsUUID() planoId?: string | null;
   @VacioANulo() @IsOptional() @IsString() @MaxLength(120) titulo?: string | null;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(60) @EsArea() areas: string[];
 }

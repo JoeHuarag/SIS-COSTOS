@@ -60,7 +60,7 @@ En el catálogo maestro:
 
 - **Insumos:** escriba el precio en la tabla y pulse Enter. Se quita la marca de simulado y se recalculan las partidas que lo usan. El precio anterior queda en *Historial de precios*.
 - **Partidas y APU:** abra una partida para cambiar consumos, desperdicio o rendimiento. El precio unitario cambia mientras escribe y se guarda con *Guardar*.
-- **Especialidades:** se pueden crear, ordenar, desactivar o duplicar con todas sus partidas. Aquí también están las unidades.
+- **Especialidades:** cada una muestra debajo sus clasificaciones. Se pueden crear, ordenar, desactivar o duplicar con todas sus partidas. Aquí también están las unidades.
 
 Cada insumo del APU se calcula de una de estas formas:
 
@@ -75,7 +75,7 @@ El desperdicio aumenta el consumo. Las horas por jornada se cambian en *Empresa*
 ## Cotizaciones
 
 1. En *Cotizaciones*, pulse *Nueva cotización*. Desde ahí también puede crear el proyecto y el cliente.
-2. Indique los pisos y el área. El sistema estima los metrados con las reglas del Excel y enciende 41 partidas, el mismo alcance que cotiza el Excel. Las demás se ven con *Mostrar partidas no incluidas*.
+2. Elija cómo obtener las áreas: *Escribir pisos y metros* o *Cargar plano* (vea la sección siguiente). El sistema estima los metrados con las reglas del Excel y enciende 41 partidas, el mismo alcance que cotiza el Excel. Las demás se ven con *Mostrar partidas no incluidas*.
 3. Encienda o apague especialidades y partidas. Apagar *Arquitectura* apaga también sus subespecialidades.
 4. Escriba encima del metrado o del precio para reemplazarlos. Queda la marca *manual*: púlsela, o borre la celda, para volver al valor calculado.
 5. Ajuste gastos generales, utilidad, descuento e IGV en *Totales* y pulse *Guardar*.
@@ -91,6 +91,22 @@ El desperdicio aumenta el consumo. Las horas por jornada se cambian en *Empresa*
 La estimación de cada partida (método, cantidad base y si entra encendida) se cambia en *Partidas y APU*, y rige para las cotizaciones nuevas. Una partida sin estimación y no encendida ya no se copia a las cotizaciones nuevas: se agrega desde el catálogo.
 
 Aún no se puede aprobar, versionar ni exportar una cotización.
+
+## Cotizar desde un plano
+
+Admite PDF, JPG y PNG de hasta 25 MB. Un archivo de AutoCAD se exporta antes a PDF. El sistema no interpreta el plano: usted marca los contornos y él calcula los m².
+
+1. **Escala:** pulse los dos extremos de una cota que conozca y escriba su medida en metros. Use la cota más larga que encuentre. Cada página lleva su propia escala.
+2. **Compruebe la escala** midiendo otra cota con *Longitud*. Si no coincide, márquela otra vez.
+3. **Área:** pulse las esquinas del área techada de cada piso y cierre en el primer punto. Con la tecla Mayús la línea sale recta. Si varios pisos son iguales, dibuje uno y asígnele todos.
+4. **Vacío:** marque patios, ductos o vacíos que se restan.
+5. Pulse *Cotizar con estas áreas*.
+
+Para acercar, use los botones o Ctrl y la rueda del mouse. Para corregir un contorno, elija *Mover*, púlselo y arrastre sus puntos.
+
+Los planos quedan en *Planos*. Si corrige uno ya cotizado, la cotización avisa que difiere y ofrece *Usar áreas del plano*: nada cambia solo. Un plano usado en una cotización no se puede eliminar.
+
+Una foto tomada de lado deforma las medidas: use el PDF o un escaneo.
 
 ## Actualizar
 

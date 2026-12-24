@@ -37,6 +37,7 @@ model Empresa {
   clientes           Cliente[]
   proyectos          Proyecto[]
   cotizaciones       Cotizacion[]
+  planos             Plano[]
 
   @@map("empresa")
 }
@@ -325,10 +326,46 @@ model Proyecto {
   empresa      Empresa      @relation(fields: [empresaId], references: [id], onDelete: Restrict)
   cliente      Cliente      @relation(fields: [clienteId, empresaId], references: [id, empresaId], onDelete: Restrict)
   cotizaciones Cotizacion[]
+  planos       Plano[]
 
   @@unique([id, empresaId])
   @@index([clienteId])
   @@map("proyecto")
+}
+
+/// Plano subido para medir. El archivo va aparte: los listados no lo leen.
+model Plano {
+  id            String        @id @db.Uuid
+  empresaId     String        @map("empresa_id") @db.Uuid
+  proyectoId    String        @map("proyecto_id") @db.Uuid
+  nombre        String        @db.VarChar(200)
+  tipo          String        @db.VarChar(40)
+  tamano        Int
+  /// Escala de cada página y contornos dibujados.
+  escalas       Json          @default("[]")
+  medidas       Json          @default("[]")
+  version       Int           @default(1)
+  creadoPor     String        @map("creado_por") @db.VarChar(200)
+  creadoEn      DateTime      @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  empresa       Empresa       @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  proyecto      Proyecto      @relation(fields: [proyectoId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  archivo       PlanoArchivo?
+  cotizaciones  Cotizacion[]
+
+  @@unique([id, empresaId])
+  @@index([proyectoId])
+  @@map("plano")
+}
+
+model PlanoArchivo {
+  planoId   String @id @map("plano_id") @db.Uuid
+  empresaId String @map("empresa_id") @db.Uuid
+  datos     Bytes
+  plano     Plano  @relation(fields: [planoId, empresaId], references: [id, empresaId], onDelete: Cascade)
+
+  @@unique([planoId, empresaId])
+  @@map("plano_archivo")
 }
 
 enum EstadoCotizacion {
@@ -350,6 +387,8 @@ model Cotizacion {
   id              String              @id @db.Uuid
   empresaId       String              @map("empresa_id") @db.Uuid
   proyectoId      String              @map("proyecto_id") @db.Uuid
+  /// Plano del que salieron las áreas, si lo hubo.
+  planoId         String?             @map("plano_id") @db.Uuid
   anio            Int
   correlativo     Int
   titulo          String?             @db.VarChar(120)
@@ -375,12 +414,14 @@ model Cotizacion {
   actualizadoEn   DateTime            @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   empresa         Empresa             @relation(fields: [empresaId], references: [id], onDelete: Restrict)
   proyecto        Proyecto            @relation(fields: [proyectoId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  plano           Plano?              @relation(fields: [planoId, empresaId], references: [id, empresaId], onDelete: Restrict)
   secciones       CotizacionSeccion[]
   partidas        CotizacionPartida[]
 
   @@unique([id, empresaId])
   @@unique([empresaId, anio, correlativo])
   @@index([proyectoId])
+  @@index([planoId])
   @@map("cotizacion")
 }
 

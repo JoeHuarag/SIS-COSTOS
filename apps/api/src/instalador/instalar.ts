@@ -10,7 +10,7 @@ import { fijarContexto } from '../comun/bd.js';
 import { ROL_ADMINISTRADOR, ROLES_INICIALES } from '../comun/permisos.js';
 import { PrismaClient } from '../generado/prisma/client.js';
 import { cargarCatalogo, cargarMetrados, sumarPermisos } from './catalogo.js';
-import { cargarMaestro } from './maestro.js';
+import { cargarMaestro, maestroPrimero } from './maestro.js';
 import { reemplazarExcel } from './reemplazos.js';
 
 function env(nombre: string): string {
@@ -103,6 +103,11 @@ try {
         await reemplazarExcel(tx);
         await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 5 } });
         console.log('Estimación por área con el catálogo maestro.');
+      }
+      if (versionDatos < 6) {
+        await maestroPrimero(tx);
+        await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 6 } });
+        console.log('Especialidades ordenadas.');
       }
     },
     { timeout: 60_000 },

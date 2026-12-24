@@ -32,6 +32,19 @@ export const rutas: Routes = [
         loadComponent: () => import('./paginas/cotizacion').then((m) => m.CotizacionPagina),
       },
       {
+        path: 'planos',
+        title: 'Planos · CONSTRUCT COST',
+        canActivate: [conPermiso('cotizaciones.ver')],
+        loadComponent: () => import('./paginas/planos').then((m) => m.Planos),
+      },
+      {
+        path: 'planos/:id',
+        title: 'Medir plano · CONSTRUCT COST',
+        canActivate: [conPermiso('cotizaciones.ver')],
+        canDeactivate: [sinCambiosPendientes],
+        loadComponent: () => import('./paginas/plano').then((m) => m.PlanoPagina),
+      },
+      {
         path: 'proyectos',
         title: 'Proyectos · CONSTRUCT COST',
         canActivate: [conPermiso('comercial.ver')],

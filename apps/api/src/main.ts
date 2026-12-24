@@ -17,6 +17,7 @@ app.disable('x-powered-by');
 app.use(cookieParser());
 app.use((_req: unknown, res: { setHeader(n: string, v: string): void }, next: () => void) => {
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   next();
 });
 app.setGlobalPrefix('api/v1');

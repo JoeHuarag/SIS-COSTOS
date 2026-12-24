@@ -82,6 +82,8 @@ export interface Cotizacion {
   version: number;
   creadoPor: string;
   proyecto: ProyectoCotizado;
+  /** Plano del que salieron las áreas, con lo que mide ahora. */
+  plano: { id: string; nombre: string; areas: string[]; pendientes: string[] } | null;
   areas: string[];
   margenes: Margenes | null;
   secciones: (SeccionCotizacion & { codigo: string; nombre: string })[];

@@ -104,23 +104,42 @@ class DialogoCatalogo {
         <button mat-flat-button (click)="abrir()"><mat-icon>add</mat-icon>Nueva especialidad</button>
       }
     </div>
-    <div class="panel mt-6 overflow-x-auto">
+    <div class="mt-4 flex justify-end">
+      <button mat-button (click)="alternarTodas()">{{ cerradas().length ? 'Expandir' : 'Contraer' }}</button>
+    </div>
+    <div class="panel mt-1 overflow-x-auto">
       <table class="tabla">
         <thead>
           <tr>
             <th class="w-24">Código</th>
-            <th>Nombre</th>
+            <th>Especialidad y clasificación</th>
             <th class="text-right!">Partidas</th>
             <th>Estado</th>
             <th><span class="sr-only">Acciones</span></th>
           </tr>
         </thead>
         <tbody>
-          @for (e of arbol(); track e.id) {
-            <tr>
-              <td class="tabular-nums">{{ e.codigo }}</td>
-              <td [class.pl-10!]="e.nivel" [class.font-medium]="!e.nivel">{{ e.nombre }}</td>
-              <td class="text-right tabular-nums">{{ e.partidas }}</td>
+          @for (e of visibles(); track e.id) {
+            <tr [class]="e.nivel ? '' : 'bg-acento/8 font-semibold'">
+              <td class="tabular-nums" [class.pl-8!]="e.nivel">{{ e.codigo }}</td>
+              <td [class.pl-14!]="e.nivel">
+                @if (e.hijas) {
+                  <button
+                    class="flex w-full cursor-pointer items-center gap-2 text-left"
+                    [attr.aria-expanded]="!cerradas().includes(e.id)"
+                    (click)="alternar(e.id)"
+                  >
+                    <mat-icon aria-hidden="true">{{
+                      cerradas().includes(e.id) ? 'chevron_right' : 'expand_more'
+                    }}</mat-icon>
+                    {{ e.nombre }}
+                    <span class="font-normal text-tenue">{{ e.hijas }} clasificaciones</span>
+                  </button>
+                } @else {
+                  <span [class.pl-8]="!e.nivel">{{ e.nombre }}</span>
+                }
+              </td>
+              <td class="text-right tabular-nums">{{ e.total }}</td>
               <td [class]="e.activo ? 'text-activo' : 'text-inactivo'">
                 {{ e.activo ? 'Activa' : 'Desactivada' }}
               </td>
@@ -146,6 +165,9 @@ class DialogoCatalogo {
                     <mat-icon>more_vert</mat-icon>
                   </button>
                   <mat-menu #acciones="matMenu" xPosition="before">
+                    @if (!e.nivel) {
+                      <button mat-menu-item (click)="abrir(undefined, e.id)">Agregar clasificación</button>
+                    }
                     <button mat-menu-item (click)="abrir(e)">Editar</button>
                     <button mat-menu-item (click)="duplicar(e)">Duplicar con sus partidas</button>
                     <button mat-menu-item (click)="cambiarEstado(e)">
@@ -199,7 +221,16 @@ export class Especialidades {
   private readonly especialidades = signal<Especialidad[]>([]);
   protected readonly unidades = signal<Unidad[]>([]);
   protected readonly ocupado = signal(false);
-  protected readonly arbol = computed(() => enArbol(this.especialidades()));
+  protected readonly cerradas = signal<string[]>([]);
+  protected readonly visibles = computed(() => {
+    const lista = this.especialidades();
+    return enArbol(lista)
+      .filter((e) => !e.padreId || !this.cerradas().includes(e.padreId))
+      .map((e) => {
+        const hijas = lista.filter((h) => h.padreId === e.id);
+        return { ...e, hijas: hijas.length, total: hijas.reduce((t, h) => t + h.partidas, e.partidas) };
+      });
+  });
 
   constructor() {
     void this.cargar();
@@ -223,12 +254,19 @@ export class Especialidades {
     if (await firstValueFrom(ref.afterClosed())) await this.cargar();
   }
 
-  protected abrir(e?: Especialidad) {
+  protected alternar(id: string) {
+    this.cerradas.update((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  }
+  protected alternarTodas() {
+    this.cerradas.update((c) => (c.length ? [] : this.especialidades().map((e) => e.id)));
+  }
+
+  protected abrir(e?: Especialidad, padreId?: string) {
     return this.preguntar({
-      titulo: e ? 'Editar especialidad' : 'Nueva especialidad',
+      titulo: e ? 'Editar especialidad' : padreId ? 'Nueva clasificación' : 'Nueva especialidad',
       codigo: e?.codigo ?? '',
       nombre: e?.nombre ?? '',
-      padreId: e?.padreId,
+      padreId: e?.padreId ?? padreId,
       padres: this.especialidades().filter((p) => !p.padreId && p.id !== e?.id),
       guardar: (v) =>
         e
