@@ -1,5 +1,6 @@
 import { GlobalWorkerOptions, getDocument, OPS, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { Iman, segmentosDe } from './iman';
+import { cotasDibujadas } from './cotas-dibujadas';
 import { type LecturaPlano, leerPagina, reunir } from './lectura-plano';
 import { textosDe } from './textos-plano';
 
@@ -30,8 +31,11 @@ export async function leerPlano(pdf: PDFDocumentProxy, avance: (pagina: number) 
     avance(pagina);
     const hoja = await pdf.getPage(pagina);
     const { width: w, height: h, transform } = hoja.getViewport({ scale: 1 });
-    const segmentos = segmentosDe(await hoja.getOperatorList(), OPS, transform, 1);
-    const textos = textosDe(await hoja.getTextContent(), await hoja.getAnnotations(), transform);
+    const segmentos = segmentosDe(await hoja.getOperatorList(), OPS, transform, 0);
+    const textos = [
+      ...textosDe(await hoja.getTextContent(), await hoja.getAnnotations(), transform),
+      ...cotasDibujadas(segmentos, { w, h }),
+    ];
     // Deja respirar a la pantalla entre láminas.
     await new Promise((r) => setTimeout(r));
     paginas.push({ pagina, segmentos: segmentos.length, lectura: leerPagina(segmentos, textos, { w, h }) });

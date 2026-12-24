@@ -14,6 +14,8 @@ export interface LecturaPagina {
   /** COTAS: comprobada con las cotas. ROTULO: solo la dice el plano, hay que confirmarla. */
   origen: 'COTAS' | 'ROTULO';
   contornos: { puntos: Punto[]; pisos: number[] }[];
+  /** El rótulo dice otra escala que las cotas. */
+  otroTamano?: boolean;
 }
 
 const largo = ([a, b, c, d]: Segmento) => Math.hypot(c - a, d - b);
@@ -21,33 +23,62 @@ const PUNTO_PDF = 0.0254 / 72;
 
 // ---------- Escala ----------
 
-/** Compara cada cota escrita con la línea que acota. Gana la proporción que más se repite. */
-function escalaPorCotas(segmentos: readonly Segmento[], textos: readonly Texto[]): number | null {
-  const votos: { f: number; cota: number }[] = [];
+/**
+ * Compara cada cota escrita con la línea que acota. En muchos estilos la línea sobresale
+ * de las marcas, siempre lo mismo: largo = metros × k + sobrante. Gana la recta en que
+ * coinciden más cotas.
+ */
+function escalaPorCotas(segmentos: readonly Segmento[], textos: readonly Texto[]): { f: number; extremos: Punto[] } | null {
+  type Voto = { s: Segmento; lejos: number; v: number; l: number; cota: number; alto: number };
+  let votos: Voto[] = [];
   textos.forEach((t, cota) => {
     if (!/^\d{0,2}[.,]\d{2}$/.test(t.texto)) return;
-    const valor = Number(t.texto.replace(',', '.'));
-    if (valor < 0.5) return;
+    const v = Number(t.texto.replace(',', '.'));
+    if (v < 0.5) return;
     const alto = Math.max(t.alto, 2);
     for (const s of segmentos) {
       const l = largo(s);
       if (l < alto * 2) continue;
       const [ux, uy] = [(s[2] - s[0]) / l, (s[3] - s[1]) / l];
       const [dx, dy] = [t.x - (s[0] + s[2]) / 2, t.y - (s[1] + s[3]) / 2];
-      if (Math.abs(dx * uy - dy * ux) < alto * 2 && Math.abs(dx * ux + dy * uy) < l * 0.12)
-        votos.push({ f: valor / l, cota });
+      const lejos = Math.abs(dx * uy - dy * ux);
+      if (lejos < alto * 2 && Math.abs(dx * ux + dy * uy) < l * 0.12)
+        votos.push({ s, lejos, v, l, cota, alto });
     }
   });
-  let mejor: { f: number; n: number } | null = null;
-  for (const v of votos) {
-    const iguales = votos.filter((o) => Math.abs(o.f / v.f - 1) < 0.012);
+  // Las cotas largas son las más exactas.
+  votos = votos.sort((a, b) => b.v - a.v).slice(0, 150);
+  let mejor: { n: number; error: number; k: number; c: number; iguales: Voto[] } | null = null;
+  const probar = (k: number, c: number, minimo: number) => {
+    const iguales = votos.filter((o) => Math.abs(o.l - k * o.v - c) < 1 + 0.004 * o.l);
     const n = new Set(iguales.map((o) => o.cota)).size;
-    if (n >= 3 && n > (mejor?.n ?? 0)) {
-      const orden = iguales.map((o) => o.f).sort((a, b) => a - b);
-      mejor = { f: orden[orden.length >> 1]!, n };
+    if (n < minimo || n < (mejor?.n ?? 0)) return;
+    const m = iguales.length;
+    const [sv, sl] = [iguales.reduce((s, o) => s + o.v, 0) / m, iguales.reduce((s, o) => s + o.l, 0) / m];
+    const vv = iguales.reduce((s, o) => s + (o.v - sv) ** 2, 0);
+    // Ajuste fino con todas las que coinciden.
+    const fino = c && vv > 0.5 ? iguales.reduce((s, o) => s + (o.v - sv) * (o.l - sl), 0) / vv : c ? k : sl / sv;
+    const error = iguales.reduce((s, o) => s + Math.abs(o.l - k * o.v - c), 0) / m;
+    if (n > (mejor?.n ?? 0) || error < mejor!.error) mejor = { n, error, k: fino, c, iguales };
+  };
+  for (const a of votos) probar(a.l / a.v, 0, 3);
+  for (const [i, a] of votos.entries())
+    for (const b of votos.slice(i + 1)) {
+      if (a.v - b.v < 0.3) continue;
+      const k = (a.l - b.l) / (a.v - b.v);
+      const c = a.l - k * a.v;
+      if (k > 0 && c > 0 && c < Math.min(a.alto, b.alto) * 4) probar(k, c, 4);
     }
-  }
-  return mejor?.f ?? null;
+  const m = mejor as { k: number; c: number; iguales: Voto[] } | null;
+  if (!m) return null;
+  // Dónde empieza y termina cada cota reconocida, sin el sobrante.
+  // Un muro puede medir lo mismo: la línea de la cota es la más cercana al número.
+  const suyas = m.iguales.filter((a) => !m.iguales.some((b) => b.cota === a.cota && b.lejos < a.lejos));
+  const extremos = suyas.flatMap(({ s, l }): Punto[] => {
+    const [x, y] = [((s[2] - s[0]) / l) * (m.c / 2), ((s[3] - s[1]) / l) * (m.c / 2)];
+    return [[s[0] + x, s[1] + y], [s[2] - x, s[3] - y]];
+  });
+  return { f: 1 / m.k, extremos };
 }
 
 function escalaPorRotulo(textos: readonly Texto[]): number | null {
@@ -110,29 +141,61 @@ const MARGEN = 2;
 const CELDAS_MAXIMAS = 6e6;
 
 type S = [number, number, number, number];
+type P2 = readonly [number, number];
 
-/** Descarta las líneas de cota: tienen una marca corta cruzada en cada extremo. */
-function sinCotas(segmentos: readonly S[]): S[] {
-  const marcas = new Map<string, [number, number][]>();
-  const paso = 0.1;
-  const clave = (x: number, y: number) => `${Math.floor(x / paso)},${Math.floor(y / paso)}`;
+/** Hasta dónde puede sobresalir una línea de su marca, en metros. */
+const SOBRANTE = 0.25;
+
+/**
+ * Descarta las cotas: líneas con una marca a 45° cerca de cada extremo, o con su número leído,
+ * y las auxiliares que terminan en esas marcas. Dos auxiliares de «.15» parecen un muro.
+ */
+function sinCotas(segmentos: readonly S[], extremos: readonly P2[]): S[] {
+  const marcas: { x: number; y: number; r: number | null }[] = extremos.map(([x, y]) => ({ x, y, r: null }));
   for (const s of segmentos) {
     const l = largo(s);
-    if (l < 0.03 || l > 0.3) continue;
-    const m: [number, number] = [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2];
-    const k = clave(...m);
-    const lista = marcas.get(k);
-    if (lista) lista.push(m);
-    else marcas.set(k, [m]);
+    if (l >= 0.03 && l <= 0.4)
+      marcas.push({ x: (s[0] + s[2]) / 2, y: (s[1] + s[3]) / 2, r: Math.atan2(s[3] - s[1], s[2] - s[0]) });
   }
-  const hay = (x: number, y: number) => {
+  const celdas = new Map<string, number[]>();
+  const clave = (x: number, y: number) => `${Math.floor(x / SOBRANTE)},${Math.floor(y / SOBRANTE)}`;
+  marcas.forEach((m, i) => {
+    const k = clave(m.x, m.y);
+    const c = celdas.get(k);
+    if (c) c.push(i);
+    else celdas.set(k, [i]);
+  });
+  /** Marcas que están sobre la línea, junto a su primer extremo. */
+  const junto = ([a, b, c, d]: readonly number[], inclinadas: boolean, sirve: (i: number) => boolean) => {
+    const l = Math.hypot(c! - a!, d! - b!);
+    const [ux, uy] = [(c! - a!) / l, (d! - b!) / l];
+    const lista: number[] = [];
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++)
-        for (const [a, b] of marcas.get(clave(x + i * paso, y + j * paso)) ?? [])
-          if (Math.hypot(a - x, b - y) < 0.025) return true;
-    return false;
+        for (const k of celdas.get(clave(a! + i * SOBRANTE, b! + j * SOBRANTE)) ?? []) {
+          const m = marcas[k]!;
+          const t = (m.x - a!) * ux + (m.y - b!) * uy;
+          const n = (m.y - b!) * ux - (m.x - a!) * uy;
+          if (t < -0.02 || t > Math.min(SOBRANTE, l * 0.45) || Math.abs(n) > 0.02 || !sirve(k)) continue;
+          const seno = m.r === null ? 0.7 : Math.abs(Math.sin(m.r - Math.atan2(uy, ux)));
+          if (!inclinadas || (seno > 0.4 && seno < 0.92)) lista.push(k);
+        }
+    return lista;
   };
-  return segmentos.filter((s) => largo(s) > 0.2 && !(hay(s[0], s[1]) && hay(s[2], s[3])));
+  const alReves = (s: S) => [s[2], s[3], s[0], s[1]];
+  const deCota = new Set<number>();
+  const todas = () => true;
+  const quedan = segmentos.filter((s) => {
+    if (largo(s) <= 0.2) return false;
+    const a = junto(s, true, todas);
+    const b = a.length ? junto(alReves(s), true, todas) : [];
+    if (!b.length) return true;
+    for (const k of [...a, ...b]) deCota.add(k);
+    return false;
+  });
+  const usada = (k: number) => deCota.has(k);
+  // Las largas se conservan: en una esquina entrante la cota nace sobre el propio muro.
+  return quedan.filter((s) => largo(s) > 1.5 || (!junto(s, false, usada).length && !junto(alReves(s), false, usada).length));
 }
 
 class Malla {
@@ -356,7 +419,7 @@ function simplificar(p: [number, number][], tolerancia: number): [number, number
 /** Lleva cada lado a la cara exterior del muro dibujado y recalcula las esquinas. */
 function ajustarALineas(p: [number, number][], segmentos: readonly S[]): [number, number][] {
   const n0 = p.length;
-  const lados = p.flatMap((a, i) => {
+  const hallados = p.flatMap((a, i) => {
     const b = p[(i + 1) % n0]!;
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     // Los tramos muy cortos son esquinas redondeadas por la malla.
@@ -374,16 +437,28 @@ function ajustarALineas(p: [number, number][], segmentos: readonly S[]): [number
       return Math.abs(medio) < 0.16 ? [{ s, comun, medio }] : [];
     });
     // Un chaflán corto sin línea que lo respalde es una esquina recortada por la malla.
-    if (!cerca.length) return l < 1 ? [] : [{ o: a, u: [ux, uy] as const }];
+    if (!cerca.length) return l < 1.6 ? [] : [{ o: a, u: [ux, uy] as const, comun: 0 }];
     const mayor = Math.max(...cerca.map((c) => c.comun));
     // El interior queda a la derecha del avance (n positivo): la cara exterior es la de menor n.
     const { s } = cerca.filter((c) => c.comun > mayor * 0.6).reduce((m, c) => (c.medio < m.medio ? c : m));
     const ls = largo(s);
     const signo = (s[2] - s[0]) * ux + (s[3] - s[1]) * uy < 0 ? -1 : 1;
     return [
-      { o: [s[0], s[1]] as [number, number], u: [((s[2] - s[0]) / ls) * signo, ((s[3] - s[1]) / ls) * signo] as const },
+      { o: [s[0], s[1]] as [number, number], u: [((s[2] - s[0]) / ls) * signo, ((s[3] - s[1]) / ls) * signo] as const, comun: mayor },
     ];
   });
+  // Dos tramos casi alineados son el mismo muro: manda el que tiene más línea detrás.
+  const lados = [...hallados];
+  for (let i = 0; i < lados.length && lados.length > 3; ) {
+    const [a, b] = [lados[i]!, lados[(i + 1) % lados.length]!];
+    const [x, y] = [b.o[0] - a.o[0], b.o[1] - a.o[1]];
+    const mismo =
+      Math.abs(a.u[0] * b.u[1] - a.u[1] * b.u[0]) < 0.08 &&
+      a.u[0] * b.u[0] + a.u[1] * b.u[1] > 0 &&
+      Math.abs(y * a.u[0] - x * a.u[1]) < 0.12;
+    if (mismo) lados.splice(a.comun >= b.comun ? (i + 1) % lados.length : i, 1);
+    else i++;
+  }
   if (lados.length < 3) return p;
   const esquinas = lados.flatMap((a, i): [number, number][] => {
     const b = lados[(i + 1) % lados.length]!;
@@ -433,7 +508,8 @@ export function leerPagina(
   hoja: { w: number; h: number },
 ): LecturaPagina | null {
   const rotulo = escalaPorRotulo(textos);
-  const cotas = escalaPorCotas(segmentos, textos);
+  const acotado = escalaPorCotas(segmentos, textos);
+  const cotas = acotado?.f ?? null;
   // Las cotas mandan. Si coinciden con el rótulo, este da el valor exacto.
   const factor = cotas && rotulo && Math.abs(cotas / rotulo - 1) < 0.015 ? rotulo : (cotas ?? rotulo);
   if (!factor) return null;
@@ -444,7 +520,10 @@ export function leerPagina(
     // El marco de la lámina.
     .filter((s) => Math.abs(s[2] - s[0]) < hoja.w * 0.75 && Math.abs(s[3] - s[1]) < hoja.h * 0.85)
     .map((s) => s.map((v) => v * factor + MARGEN) as S);
-  const lineas = sinCotas(enMetros);
+  const lineas = sinCotas(
+    enMetros,
+    (acotado?.extremos ?? []).map(([x, y]) => [x * factor + MARGEN, y * factor + MARGEN]),
+  );
   const malla = new Malla(Math.ceil(w / CELDA), Math.ceil(h / CELDA));
   murosEn(malla, lineas);
 
@@ -484,11 +563,14 @@ export function leerPagina(
   // Una sola planta en la lámina: también sirve lo que diga el rótulo.
   if (contornos.length === 1 && !contornos[0]!.pisos.length)
     contornos[0]!.pisos = textos.map((t) => pisosDe(t.texto)).find((l) => l.length) ?? [];
-  return contornos.length ? { factor, origen: cotas ? 'COTAS' : 'ROTULO', contornos } : null;
+  if (!contornos.length) return null;
+  return { factor, origen: cotas ? 'COTAS' : 'ROTULO', contornos, otroTamano: !!(cotas && rotulo && factor !== rotulo) };
 }
 
 export interface LecturaPlano {
   escalas: Escala[];
+  /** Solo las dice el rótulo: no valen hasta que la persona las acepte. */
+  sugeridas: Escala[];
   medidas: Medida[];
   /** Lo que la persona debe revisar. */
   avisos: string[];
@@ -501,7 +583,7 @@ const enLista = (l: readonly (number | string)[]) =>
 export function reunir(
   paginas: readonly { pagina: number; segmentos: number; lectura: LecturaPagina | null }[],
 ): LecturaPlano {
-  const r: LecturaPlano = { escalas: [], medidas: [], avisos: [] };
+  const r: LecturaPlano = { escalas: [], sugeridas: [], medidas: [], avisos: [] };
   const leidas = paginas.flatMap((p) => (p.lectura ? [{ pagina: p.pagina, ...p.lectura }] : []));
   if (!leidas.length) {
     r.avisos.push(
@@ -514,7 +596,7 @@ export function reunir(
   const hayPisos = leidas.some((l) => l.contornos.some((c) => c.pisos.length));
   const vistos = new Set<number>();
   const omitidas = new Set<number>();
-  for (const { pagina, factor, origen, contornos } of leidas) {
+  for (const { pagina, factor, origen, contornos, otroTamano } of leidas) {
     const nuevas: Medida[] = [];
     for (const c of contornos) {
       const pisos = c.pisos.filter((n) => !vistos.has(n));
@@ -536,9 +618,11 @@ export function reunir(
     const p = nuevas[0]!.puntos;
     const lado = (i: number) => Math.hypot(p[i]![0] - p[(i + 1) % p.length]![0], p[i]![1] - p[(i + 1) % p.length]![1]);
     const i = p.reduce((m, _, k) => (lado(k) > lado(m) ? k : m), 0);
-    r.escalas.push({ pagina, a: p[i]!, b: p[(i + 1) % p.length]!, metros: String(Number((lado(i) * factor).toFixed(3))) });
+    (origen === 'COTAS' ? r.escalas : r.sugeridas).push({ pagina, a: p[i]!, b: p[(i + 1) % p.length]!, metros: String(Number((lado(i) * factor).toFixed(3))) });
     if (origen === 'ROTULO')
-      r.avisos.push(`La escala de la página ${pagina} viene del rótulo, no de las cotas. Compruebe la línea morada.`);
+      r.avisos.push(`No se pudieron leer las cotas de la página ${pagina}. Compruebe la escala del rótulo.`);
+    if (otroTamano)
+      r.avisos.push(`La página ${pagina} no está impresa a la escala de su rótulo. Se usaron las cotas.`);
   }
   if (omitidas.size)
     r.avisos.push(`No se agregaron dibujos sin número de piso en la página ${enLista([...omitidas])}.`);

@@ -98,7 +98,7 @@ Admite PDF, JPG y PNG de hasta 25 MB. Un archivo de AutoCAD se exporta antes a P
 
 Al abrir un PDF con líneas, el sistema lo lee en su propia PC y propone la escala, el contorno exterior de cada planta y a qué pisos corresponde. **Confirme siempre dos cosas antes de cotizar:** que el contorno verde siga la planta y que la línea morada mida lo que dice su cota.
 
-- La escala sale de las cotas. Si no puede leerlas, usa la del rótulo y lo avisa.
+- La escala sale de las cotas, también si AutoCAD las exportó como trazos. Si no puede leerlas, propone la del rótulo y espera su confirmación: un PDF impreso a otro tamaño no respeta su rótulo.
 - El área incluye muros exteriores, balcones con parapeto y escalera. Los patios y ductos se restan a mano con *Vacío*.
 - El piso sale del título, por ejemplo «PLANTA TERCER Y CUARTO PISO». Los dibujos sin número de piso no se agregan.
 - No mide partidas como muros, puertas o acero: esas cantidades se estiman por área o se escriben en la cotización.

@@ -218,7 +218,7 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
                       }
                     </g>
                   }
-                  @if (escala(); as e) {
+                  @if (escala() ?? sugerida(); as e) {
                     <line
                       [attr.x1]="e.a[0]"
                       [attr.y1]="e.a[1]"
@@ -309,6 +309,12 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
             } @else if (escala()) {
               <p class="mt-1 text-tenue">La línea morada mide {{ escala()!.metros }} m.</p>
               <p class="mt-1 text-tenue">Compruébela midiendo otra cota con <em>Longitud</em>.</p>
+            } @else if (sugerida(); as e) {
+              <p class="mt-1 text-tenue">Según el rótulo, la línea morada mide {{ e.metros }} m. ¿Coincide con su cota?</p>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <button mat-flat-button (click)="aceptarEscala(e)">Sí, coincide</button>
+                <button mat-button (click)="marcarAMano()">No, marcar una cota</button>
+              </div>
             } @else if (editable) {
               <p class="mt-1 text-tenue">Marque en el plano una cota conocida, por ejemplo el frente del lote.</p>
               @if (escalas().length) {
@@ -486,6 +492,9 @@ export class PlanoPagina implements OnDestroy {
   protected readonly escala = computed(
     () => this.nuevaEscala() ?? this.escalaDe(this.pagina()) ?? null,
   ) as () => Escala | null;
+  protected readonly sugerida = computed(() =>
+    this.escala() ? null : (this.lectura()?.sugeridas.find((e) => e.pagina === this.pagina()) ?? null),
+  );
   protected readonly lista = computed(() =>
     this.medidas().map((m) => {
       const n = m.puntos.length;
@@ -587,7 +596,10 @@ export class PlanoPagina implements OnDestroy {
     }
   }
 
-  private marcarAMano() {
+  protected aceptarEscala(e: Escala) {
+    this.guardarEscala(e);
+  }
+  protected marcarAMano() {
     this.manual.set(true);
     this.usar('ESCALA');
   }
@@ -605,7 +617,7 @@ export class PlanoPagina implements OnDestroy {
     try {
       l = await (await import('../nucleo/visor-pdf')).leerPlano(pdf, (n) => this.leyendo.set(n));
     } catch {
-      l = { escalas: [], medidas: [], avisos: ['No se pudo leer este plano. Márquelo a mano.'] };
+      l = { escalas: [], sugeridas: [], medidas: [], avisos: ['No se pudo leer este plano. Márquelo a mano.'] };
     }
     this.leyendo.set(0);
     this.lectura.set(l);
