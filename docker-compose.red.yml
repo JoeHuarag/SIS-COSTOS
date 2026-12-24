@@ -1,0 +1,13 @@
+# Lo activa «iniciar.ps1 -Red» mediante COMPOSE_FILE, en el archivo .env.
+services:
+  web:
+    ports:
+      - "${PUERTO_RED:?}:443"
+    environment:
+      RED_DIRECCION: ${RED_DIRECCION:?}
+      URL_PUBLICA: ${URL_PUBLICA:?}
+    volumes:
+      - certificado:/certificado
+
+volumes:
+  certificado:

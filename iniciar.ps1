@@ -1,8 +1,11 @@
 ﻿# Instala o actualiza CONSTRUCT COST en esta PC.
 # Uso:  powershell -ExecutionPolicy Bypass -File .\iniciar.ps1
+#   -Red          Permite entrar desde otros equipos de la misma red, con HTTPS.
+#   -SoloEstaPC   Vuelve a permitir el ingreso solo desde esta PC.
 param(
   [string]$Empresa, [string]$Correo, [string]$Nombres, [string]$Apellidos,
-  [int]$Puerto = 8080, [switch]$SoloConfigurar
+  [int]$Puerto = 8080, [switch]$SoloConfigurar,
+  [switch]$Red, [switch]$SoloEstaPC, [string]$DireccionRed
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -36,11 +39,69 @@ function Verificar-Docker {
   if (-not $ok) { throw 'Docker no responde. Abra Docker Desktop y espere a que diga "Engine running".' }
 }
 
-function Puerto-Libre([int]$p) {
-  $l = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback), $p
+function Puerto-Libre([int]$p, [System.Net.IPAddress]$donde = [System.Net.IPAddress]::Loopback) {
+  $l = New-Object System.Net.Sockets.TcpListener $donde, $p
   try { $l.Start(); return $true } catch { return $false } finally { $l.Stop() }
 }
 
+$sinMarca = New-Object System.Text.UTF8Encoding $false # Docker Compose no admite la marca UTF-8.
+
+function Leer-Valor([string]$nombre) {
+  $texto = [System.IO.File]::ReadAllText($archivo, [System.Text.Encoding]::UTF8)
+  return [regex]::Match($texto, "(?m)^$nombre=(.*)$").Groups[1].Value.Trim()
+}
+
+# Cambia, agrega o, con un valor vacío, quita valores del archivo .env.
+function Poner-Valores([System.Collections.Specialized.OrderedDictionary]$valores) {
+  $texto = [System.IO.File]::ReadAllText($archivo, [System.Text.Encoding]::UTF8)
+  $lineas = @(($texto -replace "`r", '').TrimEnd("`n") -split "`n")
+  foreach ($n in $valores.Keys) {
+    $nueva = "$n=$($valores[$n])"
+    if (-not $valores[$n]) { $lineas = @($lineas | Where-Object { $_ -notmatch "^$n=" }) }
+    elseif ($lineas -match "^$n=") { $lineas = @($lineas | ForEach-Object { if ($_ -match "^$n=") { $nueva } else { $_ } }) }
+    else { $lineas += $nueva }
+  }
+  [System.IO.File]::WriteAllText($archivo, ($lineas -join "`n") + "`n", $sinMarca)
+}
+
+$privada = '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d{1,3}(\.\d{1,3}){1,2}$'
+
+# La dirección de la conexión que se usa para salir a internet.
+function Buscar-Direccion {
+  $rutas = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue |
+    Sort-Object { $_.RouteMetric + $_.InterfaceMetric }
+  foreach ($r in $rutas) {
+    $ip = Get-NetIPAddress -InterfaceIndex $r.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+      Where-Object { $_.IPAddress -match $privada } | Select-Object -First 1
+    if ($ip) { return $ip.IPAddress }
+  }
+  throw 'No se encontró una red. Conecte esta PC al wifi o al cable e intente otra vez.'
+}
+
+# El permiso vale solo para equipos de la misma red y pide confirmación de Windows.
+function Abrir-Cortafuegos([int]$p) {
+  $regla = "CONSTRUCT COST puerto $p"
+  if (Get-NetFirewallRule -DisplayName $regla -ErrorAction SilentlyContinue) { return }
+  Write-Host 'Windows pedirá permiso para abrir el sistema a su red local. Pulse Sí.' -ForegroundColor Cyan
+  $orden = "New-NetFirewallRule -DisplayName '$regla' -Direction Inbound -Action Allow -Protocol TCP -LocalPort $p -RemoteAddress LocalSubnet -Profile Private,Domain"
+  try { Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "`"$orden`"" } catch { }
+  if (-not (Get-NetFirewallRule -DisplayName $regla -ErrorAction SilentlyContinue)) {
+    Write-Host 'No se dio el permiso: los otros equipos no podrán entrar. Ejecute otra vez este comando y acepte.' -ForegroundColor Yellow
+  }
+}
+
+# Para que el navegador de esta PC reconozca el sistema. Windows pregunta antes.
+function Confiar-Certificado([string]$ruta) {
+  $c = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $ruta
+  if (Test-Path "Cert:\CurrentUser\Root\$($c.Thumbprint)") { return }
+  Write-Host 'Windows preguntará si confía en «CONSTRUCT COST red local». Pulse Sí.' -ForegroundColor Cyan
+  certutil -user -addstore Root $ruta *> $null
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host 'No se instaló el certificado: el navegador mostrará un aviso antes de entrar.' -ForegroundColor Yellow
+  }
+}
+
+if ($Red -and $SoloEstaPC) { throw 'Elija solo una opción: -Red o -SoloEstaPC.' }
 if (-not $SoloConfigurar) { Verificar-Docker }
 
 $nueva = -not (Test-Path $archivo)
@@ -83,9 +144,36 @@ if ($nueva) {
                  'VALKEY_CLAVE', 'KC_ADMIN_CLAVE', 'KC_CLIENTE_WEB_SECRETO', 'KC_CLIENTE_ADMIN_SECRETO') {
     $lineas += "$n=$(Nueva-Clave)"
   }
-  # UTF-8 sin marca: Docker Compose no la admite.
-  [System.IO.File]::WriteAllText($archivo, ($lineas -join "`n") + "`n", (New-Object System.Text.UTF8Encoding $false))
+  [System.IO.File]::WriteAllText($archivo, ($lineas -join "`n") + "`n", $sinMarca)
   Write-Host 'Se creó el archivo .env con claves aleatorias.' -ForegroundColor Green
+}
+
+$estabaEnRed = [bool](Leer-Valor 'RED_DIRECCION')
+$enRed = ($Red -or $estabaEnRed) -and -not $SoloEstaPC
+if ($enRed) {
+  # Se revisa siempre: el router puede haberle dado otra dirección a esta PC.
+  if (-not $DireccionRed) { $DireccionRed = Buscar-Direccion }
+  if ($DireccionRed -notmatch $privada) { throw "La dirección $DireccionRed no es de una red local." }
+  $puertoRed = [int]('0' + (Leer-Valor 'PUERTO_RED'))
+  if (-not $puertoRed) {
+    $puertoRed = 8443
+    while (-not (Puerto-Libre $puertoRed ([System.Net.IPAddress]::Any))) {
+      $puertoRed++
+      if ($puertoRed -gt 8463) { throw 'No se encontró un puerto libre para la red.' }
+    }
+  }
+  Poner-Valores ([ordered]@{
+    URL_PUBLICA = "https://${DireccionRed}:$puertoRed"
+    RED_DIRECCION = $DireccionRed
+    PUERTO_RED = $puertoRed
+    COMPOSE_PATH_SEPARATOR = ':'
+    COMPOSE_FILE = 'docker-compose.yml:docker-compose.red.yml'
+  })
+} elseif ($estabaEnRed) {
+  Poner-Valores ([ordered]@{
+    URL_PUBLICA = "http://localhost:$(Leer-Valor 'PUERTO')"
+    RED_DIRECCION = ''; PUERTO_RED = ''; COMPOSE_PATH_SEPARATOR = ''; COMPOSE_FILE = ''
+  })
 }
 if ($SoloConfigurar) { return }
 
@@ -101,13 +189,29 @@ if ($LASTEXITCODE -ne 0) {
   exit 1
 }
 
-$config = [System.IO.File]::ReadAllText($archivo, [System.Text.Encoding]::UTF8)
-$url = [regex]::Match($config, '(?m)^URL_PUBLICA=(.+)$').Groups[1].Value.Trim()
+$url = Leer-Valor 'URL_PUBLICA'
+if ($enRed) {
+  $certificado = Join-Path $PSScriptRoot 'certificado-red.crt'
+  docker compose cp web:/certificado/autoridad.crt $certificado *> $null
+  Abrir-Cortafuegos $puertoRed
+  if (Test-Path $certificado) { Confiar-Certificado $certificado }
+}
 Write-Host ''
 Write-Host "Listo: $url" -ForegroundColor Green
 if ($nueva) {
   Write-Host "  Usuario:        $Correo"
   Write-Host "  Clave temporal: $clave"
   Write-Host '  El sistema le pedirá cambiarla al ingresar.'
+}
+if ($enRed) {
+  Write-Host ''
+  Write-Host 'Otros equipos de la misma red entran con esa dirección, cada persona con su propio usuario.'
+  Write-Host "  Certificado para instalar en ellos: $certificado"
+  $conexion = Get-NetIPAddress -IPAddress $DireccionRed -ErrorAction SilentlyContinue |
+    ForEach-Object { Get-NetConnectionProfile -InterfaceIndex $_.InterfaceIndex -ErrorAction SilentlyContinue }
+  if ($conexion.NetworkCategory -eq 'Public') {
+    Write-Host '  Atención: Windows trata esta red como pública y no dejará entrar a otros equipos.' -ForegroundColor Yellow
+    Write-Host '  Si es la red de su casa u oficina: Configuración, Red e Internet, propiedades de la red, Red privada.' -ForegroundColor Yellow
+  }
 }
 Start-Process $url

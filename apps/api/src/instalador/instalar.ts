@@ -7,6 +7,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { randomUUID } from 'node:crypto';
 import { KeycloakAdmin } from '../auth/keycloak-admin.js';
 import { fijarContexto } from '../comun/bd.js';
+import { ajustarDireccion } from './direccion.js';
 import { ROL_ADMINISTRADOR, ROLES_INICIALES } from '../comun/permisos.js';
 import { PrismaClient } from '../generado/prisma/client.js';
 import { cargarCatalogo, cargarMetrados, sumarPermisos } from './catalogo.js';
@@ -25,6 +26,8 @@ const prisma = new PrismaClient({
 });
 
 try {
+  await ajustarDireccion(env('KEYCLOAK_URL_INTERNA'), env('KC_ADMIN_CLAVE'), env('URL_PUBLICA'));
+
   // La primera empresa tiene un id fijo: es la señal de que ya se instaló.
   const existe = await prisma.$transaction(async (tx) => {
     await fijarContexto(tx, { empresaId: EMPRESA_INICIAL });

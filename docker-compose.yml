@@ -78,6 +78,8 @@ services:
       DATABASE_URL_PROPIETARIO: postgresql://construct_propietario:${BD_CLAVE_PROPIETARIO:?}@postgres:5432/construct
       KEYCLOAK_URL_INTERNA: http://keycloak:8080/auth
       KC_CLIENTE_ADMIN_SECRETO: ${KC_CLIENTE_ADMIN_SECRETO:?}
+      KC_ADMIN_CLAVE: ${KC_ADMIN_CLAVE:?}
+      URL_PUBLICA: ${URL_PUBLICA:?}
       EMPRESA_RAZON_SOCIAL: ${EMPRESA_RAZON_SOCIAL:?}
       ADMIN_CORREO: ${ADMIN_CORREO:?}
       ADMIN_NOMBRES: ${ADMIN_NOMBRES:?}
@@ -128,12 +130,12 @@ services:
     <<: *reinicio
     build: { context: ., dockerfile: apps/web/Dockerfile }
     ports:
-      # Solo esta PC. La red de la oficina se habilita junto con HTTPS.
+      # Solo esta PC. La red local usa docker-compose.red.yml, con HTTPS.
       - "127.0.0.1:${PUERTO:-8080}:80"
     depends_on:
       api: { condition: service_healthy }
     healthcheck:
-      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1/"]
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1/salud"]
       interval: 5s
       retries: 10
     networks: [interna, publica]

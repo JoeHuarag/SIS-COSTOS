@@ -146,6 +146,40 @@ powershell -ExecutionPolicy Bypass -File .\iniciar.ps1
 
 Los datos se conservan.
 
+## Compartir en la red local
+
+Para que otra persona entre desde su equipo, conectado al mismo wifi o router:
+
+```bash
+powershell -ExecutionPolicy Bypass -File .\iniciar.ps1 -Red
+```
+
+1. Acepte los dos avisos de Windows: el permiso del cortafuegos y el certificado.
+2. El script muestra la dirección, por ejemplo `https://192.168.1.50:8443`. Desde ahora también se usa en esta PC.
+3. En *Usuarios*, cree una cuenta para la otra persona y entréguele la clave temporal. No comparta la suya.
+4. En el otro equipo, abra esa dirección en el navegador.
+
+| Rol | Qué puede hacer |
+|---|---|
+| Usuario de consulta | Ver cotizaciones, planos y catálogo. No cambia nada ni ve utilidad ni total |
+| Presupuestista | Además crea y edita cotizaciones, y ve los totales |
+
+El navegador del otro equipo avisa que la conexión no es privada, porque el certificado es propio. Se puede continuar con *Configuración avanzada*. Para quitar el aviso, copie allí el archivo `certificado-red.crt` y ejecute en esa carpeta:
+
+```bash
+certutil -user -addstore Root certificado-red.crt
+```
+
+- Esta PC debe estar encendida, con Docker Desktop abierto.
+- Si la dirección cambia, ejecute `iniciar.ps1`: detecta la nueva y la muestra. Para que no cambie, reserve la dirección de esta PC en el router.
+- Úselo en la red de su casa u oficina, no en un wifi público.
+
+Para volver a dejarlo solo en esta PC:
+
+```bash
+powershell -ExecutionPolicy Bypass -File .\iniciar.ps1 -SoloEstaPC
+```
+
 ## Problemas frecuentes
 
 | Síntoma | Solución |
@@ -153,10 +187,11 @@ Los datos se conservan.
 | "Docker no responde" | Abra Docker Desktop y espere "Engine running" |
 | "port is already allocated" | Otro programa tomó el puerto después de instalar. Cierre ese programa y ejecute otra vez `iniciar.ps1` |
 | "No terminó de iniciar" | Envíe el resultado de los dos comandos que muestra el script |
+| El otro equipo no abre la dirección | Confirme que esté en el mismo wifi, no en la red de invitados. En Windows, marque la red de esta PC como *Red privada* y ejecute otra vez `iniciar.ps1 -Red`, aceptando el permiso |
 | Cuenta bloqueada | Tras 5 claves erróneas hay que esperar entre 1 y 15 minutos |
 
 ## Límites de esta parte
 
-- Solo se puede abrir desde la misma PC. El acceso desde otros equipos y celulares se habilitará con HTTPS, antes de la parte 4.
+- Se puede abrir desde otros equipos de la misma red, no desde internet.
 - Todavía no hay respaldo automático. No registre información que no pueda volver a escribir.
 - No hay envío de correos: el administrador entrega las claves temporales.
