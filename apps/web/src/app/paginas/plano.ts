@@ -13,6 +13,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -22,6 +23,7 @@ import { type Escala, type Medida, medir, type Punto, resumirPlano, type TipoMed
 import { Api, Sesion } from '../nucleo/api';
 import { importe, normalizarDecimal } from '../nucleo/catalogo';
 import type { Cotizacion } from '../nucleo/cotizacion';
+import type { Iman } from '../nucleo/iman';
 import type { Plano } from '../nucleo/plano';
 import type { PDFDocumentProxy } from '../nucleo/visor-pdf';
 
@@ -36,6 +38,8 @@ const AYUDA: Record<Herramienta, string> = {
 const COLOR: Record<TipoMedida, string> = { AREA: '#0b7a83', VACIO: '#b3261e', LONGITUD: '#9a5b00' };
 /** Límite de píxeles al dibujar una página: evita agotar la memoria con láminas A0. */
 const PIXELES = 32e6;
+/** Píxeles de pantalla a los que una esquina atrae el punto. */
+const RADIO_IMAN = 14;
 const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round(y * 100) / 100];
 
 @Component({
@@ -44,6 +48,7 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
     FormsModule,
     MatButtonModule,
     MatButtonToggleModule,
+    MatCheckboxModule,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
@@ -82,6 +87,11 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
                 <mat-button-toggle value="VACIO">Vacío</mat-button-toggle>
                 <mat-button-toggle value="LONGITUD">Longitud</mat-button-toggle>
               </mat-button-toggle-group>
+              @if (iman()?.vacio === false) {
+                <mat-checkbox [ngModel]="conIman()" (ngModelChange)="conIman.set($event); esquina.set(null)">
+                  Pegar a esquinas
+                </mat-checkbox>
+              }
             }
             <span class="ml-auto flex items-center">
               @if (paginas() > 1) {
@@ -147,6 +157,7 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
                   (pointermove)="mover($event)"
                   (pointerup)="soltar()"
                   (pointercancel)="soltar()"
+                  (pointerleave)="esquina.set(null)"
                   (dblclick)="terminar()"
                 >
                   @for (m of deLaPagina(); track m.id) {
@@ -205,6 +216,19 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
                       stroke="#5b2a86"
                       stroke-width="3"
                       stroke-dasharray="8 5"
+                      vector-effect="non-scaling-stroke"
+                    />
+                  }
+                  @if (esquina(); as q) {
+                    <rect
+                      data-esquina
+                      [attr.x]="q[0] - 7 / zoom()"
+                      [attr.y]="q[1] - 7 / zoom()"
+                      [attr.width]="14 / zoom()"
+                      [attr.height]="14 / zoom()"
+                      fill="none"
+                      stroke="#d1007a"
+                      stroke-width="2.5"
                       vector-effect="non-scaling-stroke"
                     />
                   }
@@ -403,6 +427,10 @@ export class PlanoPagina implements OnDestroy {
   protected readonly herramienta = signal<Herramienta>('MOVER');
   protected readonly trazo = signal<readonly Punto[]>([]);
   private readonly cursor = signal<Punto | null>(null);
+  protected readonly iman = signal<Iman | null>(null);
+  protected readonly conIman = signal(true);
+  /** Esquina del dibujo a la que irá el punto. */
+  protected readonly esquina = signal<Punto | null>(null);
   protected readonly nuevaEscala = signal<{ a: Punto; b: Punto } | null>(null);
   protected readonly metros = signal('');
   protected readonly elegida = signal('');
@@ -527,6 +555,18 @@ export class PlanoPagina implements OnDestroy {
     } else this.hoja.set({ w: this.imagen!.naturalWidth, h: this.imagen!.naturalHeight });
     this.pagina.set(pagina);
     this.ajustar();
+    void this.buscarLineas(pagina);
+  }
+
+  private async buscarLineas(pagina: number) {
+    this.iman.set(null);
+    if (!this.pdf || !this.editable) return;
+    try {
+      const iman = await (await import('../nucleo/visor-pdf')).imanDe(this.pdf, pagina);
+      if (pagina === this.pagina()) this.iman.set(iman);
+    } catch {
+      // Sin imán se puede marcar igual, a pulso.
+    }
   }
 
   private async pintar() {
@@ -582,6 +622,7 @@ export class PlanoPagina implements OnDestroy {
     this.herramienta.set(h);
   }
   private cancelar() {
+    this.esquina.set(null);
     this.trazo.set([]);
     this.cursor.set(null);
     this.nuevaEscala.set(null);
@@ -595,7 +636,12 @@ export class PlanoPagina implements OnDestroy {
     const y = Math.min(Math.max((e.clientY - caja.top) / this.zoom(), 0), h);
     // Con Mayús la línea sale horizontal o vertical.
     const previo = this.trazo().at(-1);
-    if (!e.shiftKey || !previo) return redondo([x, y]);
+    if (!e.shiftKey || !previo) {
+      const esquina = (this.conIman() && this.iman()?.buscar([x, y], RADIO_IMAN / this.zoom())) || null;
+      this.esquina.set(esquina);
+      return redondo(esquina ?? [x, y]);
+    }
+    this.esquina.set(null);
     return redondo(Math.abs(x - previo[0]) > Math.abs(y - previo[1]) ? [x, previo[1]] : [previo[0], y]);
   }
   private cerca(a: Punto, b: Punto, pixeles: number) {
@@ -636,9 +682,13 @@ export class PlanoPagina implements OnDestroy {
     if (a) {
       this.visor()!.nativeElement.scrollBy(a.x - e.clientX, a.y - e.clientY);
       this.arrastre = { x: e.clientX, y: e.clientY };
-    } else if (this.trazo().length) this.cursor.set(this.punto(e));
+    } else if (this.herramienta() !== 'MOVER') {
+      const p = this.punto(e);
+      if (this.trazo().length) this.cursor.set(p);
+    }
   }
   protected soltar() {
+    if (this.arrastre?.punto) this.esquina.set(null);
     this.arrastre = undefined;
   }
 

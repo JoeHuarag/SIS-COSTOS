@@ -99,6 +99,7 @@ Admite PDF, JPG y PNG de hasta 25 MB. Un archivo de AutoCAD se exporta antes a P
 1. **Escala:** pulse los dos extremos de una cota que conozca y escriba su medida en metros. Use la cota más larga que encuentre. Cada página lleva su propia escala.
 2. **Compruebe la escala** midiendo otra cota con *Longitud*. Si no coincide, márquela otra vez.
 3. **Área:** pulse las esquinas del área techada de cada piso y cierre en el primer punto. Con la tecla Mayús la línea sale recta. Si varios pisos son iguales, dibuje uno y asígnele todos.
+   En un PDF exportado de AutoCAD, el punto se pega a la esquina o al cruce de líneas más cercano, señalado con un cuadro rosado. Desmarque *Pegar a esquinas* para marcar libre. En fotos y escaneos no hay esquinas que detectar y se marca a pulso.
 4. **Vacío:** marque patios, ductos o vacíos que se restan.
 5. Pulse *Cotizar con estas áreas*.
 
