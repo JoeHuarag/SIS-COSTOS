@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coincide, enArbol, type Especialidad, importe } from './catalogo';
+import { agrupar, coincide, cuatroDecimales, enArbol, type Especialidad, importe } from './catalogo';
 
 describe('importe', () => {
   it.each([
@@ -23,4 +23,28 @@ describe('enArbol', () => {
     const e = (id: string, padreId: string | null = null) => ({ id, padreId }) as Especialidad;
     expect(enArbol([e('hija', 'b'), e('a'), e('b')]).map((x) => x.id)).toEqual(['a', 'b', 'hija']);
   });
+});
+
+describe('agrupar', () => {
+  const e = (id: string, padreId: string | null = null) => ({ id, padreId }) as Especialidad;
+  const especialidades = [e('estructuras'), e('zanjas', 'estructuras'), e('acero', 'estructuras'), e('gas')];
+  const partidas = [
+    { id: '1', especialidadId: 'gas' },
+    { id: '2', especialidadId: 'zanjas' },
+    { id: '3', especialidadId: 'estructuras' },
+  ];
+  const ids = (...a: [string, string?]) =>
+    agrupar(especialidades, partidas, ...a).map((g) => [g.id, ...g.partidas.map((p) => p.id)]);
+  it('trae todas las de la especialidad, sin grupos vacíos', () => {
+    expect(ids('estructuras')).toEqual([['estructuras', '3'], ['zanjas', '2']]);
+  });
+  it('trae solo las de una clasificación', () => expect(ids('estructuras', 'zanjas')).toEqual([['zanjas', '2']]));
+});
+
+describe('cuatroDecimales', () => {
+  it.each([
+    ['2', '2.0000'],
+    ['0.05', '0.0500'],
+    ['0.026667', '0.026667'],
+  ])('%s → %s', (a, b) => expect(cuatroDecimales(a)).toBe(b));
 });

@@ -28,7 +28,7 @@ const UNIDADES = [
 /** Arquitectura (10) agrupa a otras para no contar dos veces el mismo costo. */
 const ARQUITECTURA = '10';
 const EN_ARQUITECTURA = ['09', '11', '12', '13', '14', '15', '16', '17'];
-const ESPECIALIDADES = [
+export const ESPECIALIDADES = [
   'Obras provisionales',
   'Trabajos preliminares',
   'Seguridad y salud en obra',

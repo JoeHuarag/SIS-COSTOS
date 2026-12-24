@@ -386,6 +386,31 @@ describe('catálogo', () => {
       expect((await admin.api('POST', 'partidas', malo)).status, JSON.stringify(malo)).toBe(estado);
   });
 
+  it('ordena el catálogo en ocho especialidades y ubica dentro las del Excel', async () => {
+    const lista = await admin.json<(Especialidad & { nombre: string })[]>('especialidades');
+    const principales = lista.filter((e) => !e.padreId && e.codigo.startsWith('CM'));
+    expect(principales.map((e) => `${e.codigo} ${e.nombre}`)).toEqual([
+      'CM01 Obras provisionales y trabajos preliminares',
+      'CM02 Estructuras',
+      'CM03 Arquitectura',
+      'CM04 Instalaciones sanitarias',
+      'CM05 Instalaciones eléctricas',
+      'CM06 Instalaciones mecánicas',
+      'CM07 Instalaciones de gas',
+      'CM08 Comunicaciones y sistemas especiales',
+    ]);
+    expect(lista.filter((e) => !e.padreId && /^\d\d$/.test(e.codigo))).toEqual([]);
+    const partidas = await admin.json<Partida[]>('partidas');
+    const de = (codigo: string) => {
+      const e = lista.find((x) => x.codigo === codigo)!;
+      const grupo = new Set([e.id, ...lista.filter((x) => x.padreId === e.id).map((x) => x.id)]);
+      return partidas.filter((p) => grupo.has(p.especialidadId)).map((p) => p.codigo);
+    };
+    expect(de('CM02')).toEqual(expect.arrayContaining(['CM02.03.01', '04.01', '07.01']));
+    expect(de('CM06')).toHaveLength(13);
+    expect(de('CM06')).toContain('CM06.02.01');
+  });
+
   it('duplica una especialidad con sus APU, independientes del original', async () => {
     const lista = await admin.json<Especialidad[]>('especialidades');
     const origen = lista.find((e) => e.codigo === '09')!;
@@ -599,26 +624,26 @@ describe('cotizaciones', () => {
   });
 
   it('agrega partidas propias y del catálogo, y quita una', async () => {
-    const seccion = base.secciones.find((x) => x.codigo === '20')!;
+    const seccion = base.secciones.find((x) => x.codigo === 'CM07')!;
     const propia = { seccionId: seccion.id, nombre: 'Red de gas', unidad: 'gb', precio: '1500.5', metrado: '2' };
     let r = await admin.api('POST', `cotizaciones/${base.id}/partidas`, { version: base.version, ...propia });
     expect(r.status).toBe(201);
     let c = (await r.json()) as Cotizacion;
     const gas = partida(c, 'Red de gas');
-    expect(gas.codigo).toBe('20.X1');
+    expect(gas.codigo).toBe('CM07.X1');
     expect(c.calculo.partidas[gas.id]!.parcial).toBe('3001.00');
 
     const muro = partida(base, 'Muro de soga, ladrillo King Kong 18 huecos, mortero 1:4');
     r = await admin.api('POST', `cotizaciones/${base.id}/partidas`, { version: c.version, catalogoId: muro.origenId });
     c = (await r.json()) as Cotizacion;
     expect(c.partidas.filter((p) => p.origenId === muro.origenId)).toHaveLength(2);
-    const maestra = (await admin.json<{ id: string; codigo: string }[]>('partidas')).find((p) => p.codigo === 'CM07.02.06')!;
+    const maestra = (await admin.json<{ id: string; codigo: string }[]>('partidas')).find((p) => p.codigo === 'CM08.02.06')!;
     r = await admin.api('POST', `cotizaciones/${base.id}/partidas`, { version: c.version, catalogoId: maestra.id });
     c = (await r.json()) as Cotizacion;
-    const switch24 = c.partidas.find((p) => p.codigo === 'CM07.02.06')!;
+    const switch24 = c.partidas.find((p) => p.codigo === 'CM08.02.06')!;
     expect(c.calculo.partidas[switch24.id]!.precioUnitario).toBe('762.18');
     const hija = c.secciones.find((x) => x.id === switch24.seccionId)!;
-    expect(c.secciones.find((x) => x.id === hija.padreId)?.codigo).toBe('CM07');
+    expect(c.secciones.find((x) => x.id === hija.padreId)?.codigo).toBe('CM08');
     for (const p of c.partidas.filter((x) => !base.partidas.some((y) => y.id === x.id))) {
       r = await admin.api('DELETE', `cotizaciones/${base.id}/partidas/${p.id}?version=${c.version}`);
       expect(r.status).toBe(200);

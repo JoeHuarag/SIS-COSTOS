@@ -337,6 +337,7 @@ class DialogoCapeco {
       <table class="tabla">
         <thead>
           <tr>
+            <th>Código</th>
             <th>Insumo</th>
             <th>Tipo</th>
             <th>Unidad</th>
@@ -350,6 +351,7 @@ class DialogoCapeco {
         <tbody>
           @for (r of visibles(); track r.id) {
             <tr [class.opacity-60]="!r.activo">
+              <td class="text-tenue tabular-nums">{{ r.codigo }}</td>
               <td class="font-medium">{{ r.nombre }}</td>
               <td>{{ nombreTipo[r.tipo] }}</td>
               <td>{{ r.unidad.codigo }}</td>
@@ -395,7 +397,7 @@ class DialogoCapeco {
             </tr>
           } @empty {
             <tr>
-              <td colspan="8" class="text-tenue">
+              <td colspan="9" class="text-tenue">
                 {{ cargando() ? 'Cargando…' : 'No hay insumos que coincidan.' }}
               </td>
             </tr>

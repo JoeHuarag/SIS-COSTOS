@@ -120,6 +120,7 @@ export class PartidasServicio {
             horasJornada: jornada,
             lineas: lineas.map((l, i) => ({
               recursoId: l.recursoId,
+              codigo: l.recurso.codigo,
               tipo: l.recurso.tipo,
               nombre: l.recurso.nombre,
               unidad: l.recurso.unidad.codigo,

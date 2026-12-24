@@ -1,13 +1,14 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   calcularApu,
+  decimal,
   METODOS_METRADO,
+  redondear,
   type MetodoMetrado,
-  type ModoLinea,
-  TIPOS_RECURSO,
+  type TipoRecurso,
 } from '@construct-cost/motor-calculo';
-import { MatAutocompleteModule } from '@angular/material/autocomplete';
+import { MatAutocompleteModule, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -17,7 +18,9 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { Router, RouterLink } from '@angular/router';
 import { Api, type Empresa, Sesion } from '../nucleo/api';
 import {
+  agrupar,
   coincide,
+  cuatroDecimales,
   enArbol,
   type Especialidad,
   importe,
@@ -26,6 +29,7 @@ import {
   NOMBRE_TIPO,
   normalizarDecimal,
   type PartidaDetalle,
+  type PartidaResumen,
   type Recurso,
   type Unidad,
 } from '../nucleo/catalogo';
@@ -61,11 +65,14 @@ const VACIO: Borrador = {
   lineas: [],
 };
 
-const NOMBRE_MODO: Record<ModoLinea, string> = {
-  CANTIDAD: 'Cantidad',
-  CUADRILLA: 'Cuadrilla',
-  PORCENTAJE_MO: '% mano de obra',
-};
+/** Orden y títulos de una hoja de análisis. Las herramientas van con los equipos. */
+const GRUPOS: { nombre: string; tipos: TipoRecurso[] }[] = [
+  { nombre: 'Mano de obra', tipos: ['MANO_OBRA'] },
+  { nombre: 'Materiales', tipos: ['MATERIAL'] },
+  { nombre: 'Equipos', tipos: ['HERRAMIENTA', 'EQUIPO'] },
+  { nombre: 'Transporte', tipos: ['TRANSPORTE'] },
+  { nombre: 'Subcontratos', tipos: ['SUBCONTRATO'] },
+];
 
 @Component({
   selector: 'cc-partida',
@@ -86,8 +93,64 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
     </a>
     @if (listo()) {
       @let b = borrador();
+      @if (!esNueva()) {
+        <section class="panel mt-3 grid gap-x-4 px-5 pt-5 md:grid-cols-[3fr_3fr_5fr]" aria-label="Elegir partida">
+          <mat-form-field>
+            <mat-label>Especialidad</mat-label>
+            <mat-select [ngModel]="principalId()" (ngModelChange)="elegirPrincipal($event)">
+              @for (e of principales(); track e.id; let i = $index) {
+                <mat-option [value]="e.id">{{ i + 1 }}. {{ e.nombre }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Clasificación</mat-label>
+            <mat-select [ngModel]="clasificacionId()" (ngModelChange)="elegirClasificacion($event)">
+              <mat-option value="">Todas</mat-option>
+              @for (e of clasificaciones(); track e.id) {
+                <mat-option [value]="e.id">{{ e.nombre }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Partida</mat-label>
+            <input
+              #campoPartida
+              #abrirPartidas="matAutocompleteTrigger"
+              matInput
+              autocomplete="off"
+              [placeholder]="'Elija entre ' + cuantas() + ' partidas'"
+              [matAutocomplete]="partidasDe"
+              [ngModel]="textoPartida()"
+              (ngModelChange)="textoPartida.set($event)"
+              (focus)="campoPartida.select()"
+              (blur)="restaurarTexto()"
+            />
+            <mat-icon matSuffix aria-hidden="true">arrow_drop_down</mat-icon>
+            <mat-autocomplete
+              #partidasDe="matAutocomplete"
+              class="max-h-96!"
+              [displayWith]="nombrePartida"
+              (optionSelected)="abrirPartida($event.option.value)"
+            >
+              @for (g of opciones(); track g.id) {
+                <mat-optgroup [label]="g.nombre">
+                  @for (p of g.partidas; track p.id) {
+                    <mat-option [value]="p">
+                      {{ p.nombre }}
+                      <span class="text-tenue">{{ p.codigo }}</span>
+                    </mat-option>
+                  }
+                </mat-optgroup>
+              } @empty {
+                <mat-option disabled>No hay partidas que coincidan.</mat-option>
+              }
+            </mat-autocomplete>
+          </mat-form-field>
+        </section>
+      }
       <form (ngSubmit)="guardar()">
-        <div class="mt-2 flex flex-wrap items-center gap-3">
+        <div class="mt-5 flex flex-wrap items-center gap-3">
           <h1 class="flex-1 text-2xl font-semibold tracking-tight">
             {{ esNueva() ? 'Nueva partida' : b.codigo + ' ' + b.nombre }}
           </h1>
@@ -115,7 +178,7 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
             />
           </mat-form-field>
           <mat-form-field class="md:col-span-4">
-            <mat-label>Descripción</mat-label>
+            <mat-label>Nombre de la partida</mat-label>
             <input
               matInput
               required
@@ -126,7 +189,7 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
             />
           </mat-form-field>
           <mat-form-field class="md:col-span-3">
-            <mat-label>Especialidad</mat-label>
+            <mat-label>Pertenece a</mat-label>
             <mat-select
               required
               name="especialidad"
@@ -139,7 +202,7 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
               }
             </mat-select>
           </mat-form-field>
-          <mat-form-field class="md:col-span-1">
+          <mat-form-field class="md:col-span-3">
             <mat-label>Unidad</mat-label>
             <mat-select
               required
@@ -153,20 +216,7 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
               }
             </mat-select>
           </mat-form-field>
-          <mat-form-field class="md:col-span-2">
-            <mat-label>Rendimiento por jornada</mat-label>
-            <input
-              matInput
-              name="rendimiento"
-              inputmode="decimal"
-              class="text-right"
-              [ngModel]="b.rendimiento"
-              (ngModelChange)="cambiar({ rendimiento: normalizar($event) })"
-            />
-            <span matTextSuffix>&nbsp;{{ unidadActual() }}/día</span>
-            <mat-hint>Para cuadrillas, {{ jornada() }} h/día</mat-hint>
-          </mat-form-field>
-          <mat-form-field class="mt-3 md:col-span-6">
+          <mat-form-field class="md:col-span-6">
             <mat-label>Especificación técnica</mat-label>
             <textarea
               matInput
@@ -241,29 +291,50 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
 
         <h2 class="mt-7 text-lg font-semibold">Análisis de precio unitario</h2>
         <div class="panel mt-3 overflow-x-auto">
+          <div class="flex flex-wrap items-center gap-x-8 gap-y-3 border-b border-linea px-4 py-3">
+            <label class="flex items-center gap-2">
+              Rendimiento
+              <input
+                class="celda w-24 text-right"
+                name="rendimiento"
+                inputmode="decimal"
+                [disabled]="!editable"
+                [ngModel]="b.rendimiento"
+                (ngModelChange)="cambiar({ rendimiento: normalizar($event) })"
+              />
+              {{ unidadActual() || 'unidades' }} / día
+            </label>
+            <span>Jornada <span class="ml-1 font-medium tabular-nums">{{ jornada() }} h</span></span>
+            <span class="ml-auto text-base font-semibold">
+              Costo unitario directo{{ unidadActual() ? ' por ' + unidadActual() : '' }}
+              <span class="ml-3 tabular-nums" data-prueba="precio-unitario"
+                >S/ {{ importe(calculo().precioUnitario) }}</span
+              >
+            </span>
+          </div>
           <table class="tabla apu">
             <thead>
               <tr>
-                <th>Insumo</th>
+                <th>Código</th>
+                <th>Descripción del recurso</th>
                 <th>Unidad</th>
-                <th>Cálculo</th>
-                <th class="text-right!">Valor</th>
+                <th class="text-right!">Cuadrilla</th>
                 <th class="text-right!">Desperdicio %</th>
-                <th class="text-right!">Consumo</th>
+                <th class="text-right!">Cantidad</th>
                 <th class="text-right!">Precio S/</th>
                 <th class="text-right!">Parcial S/</th>
                 <th><span class="sr-only">Quitar</span></th>
               </tr>
             </thead>
-            @for (g of grupos(); track g.tipo) {
+            @for (g of grupos(); track g.nombre) {
               <tbody>
                 <tr class="bg-acento/8 font-semibold">
-                  <td colspan="7" class="py-2!">{{ g.nombre }}</td>
-                  <td class="py-2! text-right tabular-nums">{{ importe(g.total) }}</td>
                   <td class="py-2!"></td>
+                  <td colspan="8" class="py-2!">{{ g.nombre }}</td>
                 </tr>
                 @for (l of g.lineas; track l.recursoId) {
                   <tr>
+                    <td class="text-tenue tabular-nums">{{ l.codigo }}</td>
                     <td>
                       {{ l.nombre }}
                       @if (l.modo !== 'PORCENTAJE_MO' && !+l.precio) {
@@ -272,35 +343,23 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
                         <span class="ml-2 text-xs text-tenue">simulado</span>
                       }
                     </td>
-                    <td>{{ l.unidad }}</td>
-                    <td class="py-1!">
-                      <select
-                        class="celda"
-                        [name]="'modo' + l.i"
-                        [disabled]="!editable"
-                        [attr.aria-label]="'Cálculo de ' + l.nombre"
-                        [ngModel]="l.modo"
-                        (ngModelChange)="cambiarLinea(l.i, { modo: $event })"
-                      >
-                        @for (m of modos(l); track m) {
-                          <option [value]="m">{{ nombreModo[m] }}</option>
-                        }
-                      </select>
+                    <td>{{ l.modo === 'PORCENTAJE_MO' ? '%MO' : l.unidad }}</td>
+                    <td class="py-1! text-right">
+                      @if (conCuadrilla(l)) {
+                        <input
+                          class="celda w-24 text-right"
+                          inputmode="decimal"
+                          [name]="'cuadrilla' + l.i"
+                          [disabled]="!editable"
+                          [attr.aria-label]="'Cuadrilla de ' + l.nombre"
+                          [ngModel]="l.modo === 'CUADRILLA' ? l.valor : ''"
+                          (ngModelChange)="cambiarCuadrilla(l.i, $event)"
+                          (keydown.enter)="siguiente($event)"
+                        />
+                      }
                     </td>
-                    <td class="py-1!">
-                      <input
-                        class="celda w-24 text-right"
-                        inputmode="decimal"
-                        [name]="'valor' + l.i"
-                        [disabled]="!editable"
-                        [attr.aria-label]="'Valor de ' + l.nombre"
-                        [ngModel]="l.valor"
-                        (ngModelChange)="cambiarLinea(l.i, { valor: normalizar($event) })"
-                        (keydown.enter)="siguiente($event)"
-                      />
-                    </td>
-                    <td class="py-1!">
-                      @if (l.modo !== 'PORCENTAJE_MO') {
+                    <td class="py-1! text-right">
+                      @if (l.tipo === 'MATERIAL' || +l.desperdicio) {
                         <input
                           class="celda w-20 text-right"
                           inputmode="decimal"
@@ -313,11 +372,29 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
                         />
                       }
                     </td>
-                    <td class="text-right tabular-nums">
-                      {{ l.cantidad }}{{ l.modo === 'PORCENTAJE_MO' ? ' %' : '' }}
+                    <td class="py-1! text-right tabular-nums">
+                      @if (l.modo === 'CUADRILLA') {
+                        <span class="pr-[9px]">{{ cuatroDecimales(l.cantidad) }}</span>
+                      } @else {
+                        <input
+                          class="celda w-28 text-right"
+                          inputmode="decimal"
+                          [name]="'cantidad' + l.i"
+                          [disabled]="!editable"
+                          [attr.aria-label]="'Cantidad de ' + l.nombre"
+                          [ngModel]="l.valor"
+                          (ngModelChange)="cambiarLinea(l.i, { valor: normalizar($event) })"
+                          (keydown.enter)="siguiente($event)"
+                        />
+                        @if (+l.desperdicio) {
+                          <span class="block pr-[9px] text-xs text-tenue"
+                            >{{ cuatroDecimales(l.cantidad) }} con desperdicio</span
+                          >
+                        }
+                      }
                     </td>
                     <td class="text-right tabular-nums">
-                      {{ l.modo === 'PORCENTAJE_MO' ? '' : importe(l.precio) }}
+                      {{ importe(l.modo === 'PORCENTAJE_MO' ? calculo().porTipo.MANO_OBRA : l.precio) }}
                     </td>
                     <td class="text-right font-medium tabular-nums">{{ importe(l.parcial) }}</td>
                     <td class="w-12 py-0!">
@@ -334,6 +411,11 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
                     </td>
                   </tr>
                 }
+                <tr class="font-semibold">
+                  <td colspan="7" class="py-2! text-right">Subtotal</td>
+                  <td class="py-2! text-right tabular-nums">{{ importe(g.total) }}</td>
+                  <td class="py-2!"></td>
+                </tr>
               </tbody>
             } @empty {
               <tbody>
@@ -342,19 +424,29 @@ const NOMBRE_MODO: Record<ModoLinea, string> = {
                 </tr>
               </tbody>
             }
-            <tfoot>
-              <tr class="text-base font-semibold">
-                <td colspan="7">
-                  Precio unitario sin IGV{{ unidadActual() ? ', por ' + unidadActual() : '' }}
-                </td>
-                <td class="text-right tabular-nums" data-prueba="precio-unitario">
-                  {{ importe(calculo().precioUnitario) }}
-                </td>
-                <td></td>
-              </tr>
-            </tfoot>
           </table>
+          <div class="flex flex-wrap items-center gap-x-8 gap-y-3 border-t border-linea px-4 py-3">
+            <label class="flex items-center gap-2">
+              Metrado
+              <input
+                class="celda w-24 text-right"
+                name="metradoPrueba"
+                inputmode="decimal"
+                [ngModel]="metrado()"
+                (ngModelChange)="metrado.set(normalizar($event))"
+              />
+              {{ unidadActual() }}
+            </label>
+            @if (prueba().dias; as dias) {
+              <span>Días según rendimiento <span class="ml-1 font-medium tabular-nums">{{ dias }}</span></span>
+            }
+            <span class="ml-auto text-base font-semibold">
+              Costo directo total
+              <span class="ml-3 tabular-nums" data-prueba="costo-directo">S/ {{ importe(prueba().total) }}</span>
+            </span>
+          </div>
         </div>
+        <p class="mt-2 text-tenue">El metrado de aquí es solo para probar: no se guarda ni cambia cotizaciones.</p>
 
         @if (editable) {
           <mat-form-field class="mt-4 max-w-md">
@@ -415,10 +507,44 @@ export class PartidaPagina implements ConCambios {
   protected readonly nombreTipo = NOMBRE_TIPO;
   protected readonly metodos = METODOS_METRADO;
   protected readonly nombreMetodo = NOMBRE_METODO;
-  protected readonly nombreModo = NOMBRE_MODO;
+  protected readonly cuatroDecimales = cuatroDecimales;
   protected readonly sinTexto = () => '';
 
   protected readonly especialidades = signal<ReturnType<typeof enArbol>>([]);
+  private readonly partidas = signal<PartidaResumen[]>([]);
+  protected readonly principalId = signal('');
+  protected readonly clasificacionId = signal('');
+  /** Texto buscado, o la partida abierta. */
+  protected readonly textoPartida = signal<string | PartidaResumen>('');
+  private readonly abrirPartidas = viewChild('abrirPartidas', { read: MatAutocompleteTrigger });
+  protected readonly nombrePartida = (p: string | PartidaResumen | null) =>
+    typeof p === 'string' ? p : (p?.nombre ?? '');
+  protected readonly principales = computed(() => {
+    const abierta = this.borrador().especialidadId;
+    const suya = (e: Especialidad) => e.id === abierta || e.id === this.principalDe(abierta);
+    return this.especialidades().filter((e) => !e.nivel && (e.activo || suya(e)));
+  });
+  private readonly deLaEspecialidad = computed(() =>
+    agrupar(
+      this.especialidades(),
+      this.partidas().filter((p) => p.activo || p.id === this.id()),
+      this.principalId(),
+    ),
+  );
+  protected readonly clasificaciones = computed(() => this.deLaEspecialidad().filter((g) => g.padreId));
+  private readonly elegidas = computed(() => {
+    const c = this.clasificacionId();
+    return this.deLaEspecialidad().filter((g) => !c || g.id === c);
+  });
+  protected readonly cuantas = computed(() => this.elegidas().reduce((n, g) => n + g.partidas.length, 0));
+  protected readonly opciones = computed(() => {
+    const texto = this.textoPartida();
+    // Con una partida abierta se muestran todas las de su grupo.
+    if (typeof texto !== 'string' || !texto) return this.elegidas();
+    return this.elegidas()
+      .map((g) => ({ ...g, partidas: g.partidas.filter((p) => coincide(`${p.codigo} ${p.nombre}`, texto)) }))
+      .filter((g) => g.partidas.length);
+  });
   protected readonly unidades = signal<Unidad[]>([]);
   private readonly recursos = signal<Recurso[]>([]);
   protected readonly jornada = signal('8');
@@ -439,12 +565,22 @@ export class PartidaPagina implements ConCambios {
   protected readonly grupos = computed(() => {
     const c = this.calculo();
     const lineas = this.borrador().lineas.map((l, i) => ({ ...l, i, ...c.lineas[i]! }));
-    return TIPOS_RECURSO.map((tipo) => ({
-      tipo,
-      nombre: NOMBRE_TIPO[tipo],
-      total: c.porTipo[tipo],
-      lineas: lineas.filter((l) => l.tipo === tipo),
+    return GRUPOS.map(({ nombre, tipos }) => ({
+      nombre,
+      total: redondear(tipos.reduce((t, x) => t.plus(c.porTipo[x]), decimal('0'))),
+      lineas: tipos.flatMap((tipo) => lineas.filter((l) => l.tipo === tipo)),
     })).filter((g) => g.lineas.length);
+  });
+  /** Prueba de cuánto costaría y duraría un metrado. No se guarda. */
+  protected readonly metrado = signal('1');
+  protected readonly prueba = computed(() => {
+    const metrado = decimal(this.metrado());
+    const rendimiento = decimal(this.borrador().rendimiento);
+    const dias = rendimiento.gt(0) ? metrado.div(rendimiento) : null;
+    return {
+      total: redondear(metrado.times(this.calculo().precioUnitario)),
+      dias: dias && redondear(dias, dias.lt(1) ? 4 : 2),
+    };
   });
   protected readonly unidadActual = computed(
     () => this.unidades().find((u) => u.id === this.borrador().unidadId)?.codigo ?? '',
@@ -468,16 +604,19 @@ export class PartidaPagina implements ConCambios {
 
   private async cargar(id: string, copia?: string) {
     this.listo.set(false);
+    this.metrado.set('1');
     const origen = id === 'nueva' ? copia : id;
     try {
-      const [especialidades, unidades, recursos, partida, empresa] = await Promise.all([
+      const [especialidades, unidades, recursos, partida, empresa, partidas] = await Promise.all([
         this.api.leer<Especialidad[]>('especialidades'),
         this.api.leer<Unidad[]>('unidades'),
         this.api.leer<Recurso[]>('recursos'),
         origen ? this.api.leer<PartidaDetalle>(`partidas/${origen}`) : null,
         // Una partida guardada ya trae la jornada.
         !origen && this.sesion.puede('empresa.ver') ? this.api.leer<Empresa>('empresa') : null,
+        id === 'nueva' ? [] : this.api.leer<PartidaResumen[]>('partidas'),
       ]);
+      this.partidas.set(partidas);
       this.especialidades.set(enArbol(especialidades));
       this.unidades.set(unidades);
       this.recursos.set(recursos);
@@ -509,17 +648,54 @@ export class PartidaPagina implements ConCambios {
             sugerida: p.sugerida,
             activo: p.activo,
             version: p.version,
-            lineas: p.lineas,
+            lineas: p.lineas.map((l) => ({ ...l, valor: cuatroDecimales(l.valor) })),
           }
         : VACIO,
     );
     this.sucio.set(false);
+    this.ubicar();
   }
 
-  protected modos(l: LineaPartida): ModoLinea[] {
-    if (l.tipo === 'MANO_OBRA') return ['CANTIDAD', 'CUADRILLA'];
-    if (l.tipo === 'EQUIPO' || l.tipo === 'HERRAMIENTA') return ['CANTIDAD', 'CUADRILLA', 'PORCENTAJE_MO'];
-    return l.modo === 'CANTIDAD' ? ['CANTIDAD'] : ['CANTIDAD', l.modo];
+  private principalDe(id: string) {
+    const e = this.especialidades().find((x) => x.id === id);
+    return e?.padreId ?? e?.id ?? '';
+  }
+  /** Los selectores vuelven a la partida abierta. */
+  private ubicar() {
+    const { especialidadId } = this.borrador();
+    this.principalId.set(this.principalDe(especialidadId));
+    this.clasificacionId.set(this.principalId() === especialidadId ? '' : especialidadId);
+    this.textoPartida.set(this.partidas().find((p) => p.id === this.id()) ?? '');
+  }
+  protected elegirPrincipal(id: string) {
+    this.principalId.set(id);
+    this.elegirClasificacion('');
+  }
+  protected elegirClasificacion(id: string) {
+    this.clasificacionId.set(id);
+    this.textoPartida.set('');
+    // Después de que se cierre la lista anterior.
+    setTimeout(() => this.abrirPartidas()?.openPanel(), 200);
+  }
+  /** Al salir del campo sin elegir, vuelve a decir la partida abierta si sigue en la lista. */
+  protected restaurarTexto() {
+    const abierta = this.elegidas().flatMap((g) => g.partidas).find((p) => p.id === this.id());
+    if (abierta) this.textoPartida.set(abierta);
+  }
+  protected async abrirPartida(p: PartidaResumen) {
+    if (p.id === this.id()) return this.ubicar();
+    // Falso si hay cambios sin guardar y la persona decide quedarse.
+    if (!(await this.router.navigate(['/partidas', p.id]))) this.ubicar();
+  }
+
+  /** La cuadrilla da horas: no sirve para un equipo que se paga por día. */
+  protected conCuadrilla(l: LineaPartida) {
+    return l.modo === 'CUADRILLA' || (l.modo === 'CANTIDAD' && ['hh', 'hm', 'h'].includes(l.unidad));
+  }
+  /** Con la cuadrilla vacía, la cantidad se escribe a mano. */
+  protected cambiarCuadrilla(i: number, texto: string) {
+    const valor = normalizarDecimal(texto);
+    this.cambiarLinea(i, { modo: valor ? 'CUADRILLA' : 'CANTIDAD', valor });
   }
 
   protected cambiar(c: Partial<Borrador>) {
@@ -527,20 +703,19 @@ export class PartidaPagina implements ConCambios {
     this.sucio.set(true);
   }
   protected cambiarLinea(i: number, c: Partial<LineaPartida>) {
-    if (c.modo === 'PORCENTAJE_MO') c = { ...c, desperdicio: '0' };
     this.cambiar({ lineas: this.borrador().lineas.map((l, k) => (k === i ? { ...l, ...c } : l)) });
   }
   protected quitar(i: number) {
     this.cambiar({ lineas: this.borrador().lineas.filter((_, k) => k !== i) });
   }
   protected agregar(r: Recurso) {
-    const modo = r.tipo === 'HERRAMIENTA' ? 'PORCENTAJE_MO' : 'CANTIDAD';
-    const { id: recursoId, tipo, nombre, precio, simulado } = r;
+    const modo = r.unidad.codigo === '%' ? 'PORCENTAJE_MO' : 'CANTIDAD';
+    const { id: recursoId, codigo, tipo, nombre, precio, simulado } = r;
     this.buscado.set('');
     this.cambiar({
       lineas: [
         ...this.borrador().lineas,
-        { recursoId, tipo, nombre, precio, simulado, unidad: r.unidad.codigo, modo, valor: '', desperdicio: '0' },
+        { recursoId, codigo, tipo, nombre, precio, simulado, unidad: r.unidad.codigo, modo, valor: '', desperdicio: '0' },
       ],
     });
   }
@@ -558,9 +733,9 @@ export class PartidaPagina implements ConCambios {
     const b = this.borrador();
     if (this.guardando() || !this.sucio()) return;
     if (!b.nombre.trim() || !b.especialidadId || !b.unidadId)
-      return this.api.avisar('Complete la descripción, la especialidad y la unidad');
-    const vacia = b.lineas.find((l) => !l.valor);
-    if (vacia) return this.api.avisar(`Falta el valor de ${vacia.nombre}`);
+      return this.api.avisar('Complete el nombre, a qué especialidad pertenece y la unidad');
+    const vacia = b.lineas.find((l) => !Number(l.valor));
+    if (vacia) return this.api.avisar(`Falta la cuadrilla o la cantidad de ${vacia.nombre}`);
     if (b.metodo && !b.cantidadBase) return this.api.avisar('Escriba la cantidad base de la estimación');
     this.guardando.set(true);
     const { version, activo, lineas, ...datos } = b;

@@ -17,6 +17,7 @@ export interface Especialidad {
 }
 export interface Recurso {
   id: string;
+  codigo: string;
   tipo: TipoRecurso;
   nombre: string;
   unidadId: string;
@@ -46,6 +47,7 @@ export interface PartidaResumen {
 }
 export interface LineaPartida {
   recursoId: string;
+  codigo: string;
   tipo: TipoRecurso;
   nombre: string;
   unidad: string;
@@ -100,6 +102,12 @@ export function importe(v: string | null | undefined): string {
 export const sinPrecio = (r: Pick<Recurso, 'precio' | 'unidad'>): boolean =>
   Number(r.precio) === 0 && r.unidad.codigo !== '%';
 
+/** Completa hasta cuatro decimales, como en las hojas de análisis, sin quitar ninguno. */
+export function cuatroDecimales(v: string): string {
+  const [entero = '0', decimales = ''] = v.split('.');
+  return `${entero || '0'}.${decimales.padEnd(4, '0')}`;
+}
+
 /** Quien usa la coma del teclado numérico no debe recibir un error. */
 export const normalizarDecimal = (v: string) => v.trim().replace(',', '.');
 
@@ -115,6 +123,19 @@ export function coincide(texto: string, busqueda: string): boolean {
   return sinTildes(busqueda)
     .split(/\s+/)
     .every((p) => t.includes(p));
+}
+
+/** Partidas de una especialidad, con las de sus clasificaciones, o de una sola clasificación. */
+export function agrupar<P extends Pick<PartidaResumen, 'especialidadId'>>(
+  especialidades: readonly Especialidad[],
+  partidas: readonly P[],
+  especialidadId: string,
+  clasificacionId = '',
+): (Omit<Especialidad, 'partidas'> & { partidas: P[] })[] {
+  return enArbol(especialidades)
+    .filter((e) => (clasificacionId ? e.id === clasificacionId : e.id === especialidadId || e.padreId === especialidadId))
+    .map((e) => ({ ...e, partidas: partidas.filter((p) => p.especialidadId === e.id) }))
+    .filter((e) => e.partidas.length);
 }
 
 /** Especialidades en orden, con cada subespecialidad debajo de la suya. */

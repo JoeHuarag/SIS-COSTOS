@@ -12,6 +12,7 @@ import { ROL_ADMINISTRADOR, ROLES_INICIALES } from '../comun/permisos.js';
 import { PrismaClient } from '../generado/prisma/client.js';
 import { cargarCatalogo, cargarMetrados, sumarPermisos } from './catalogo.js';
 import { cargarMaestro, maestroPrimero } from './maestro.js';
+import { ochoEspecialidades } from './ocho.js';
 import { reemplazarExcel } from './reemplazos.js';
 
 function env(nombre: string): string {
@@ -116,6 +117,11 @@ try {
         await sumarPermisos(tx, ['cotizaciones.aprobar']);
         await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 7 } });
         console.log('Permiso para aprobar cotizaciones agregado.');
+      }
+      if (versionDatos < 8) {
+        await ochoEspecialidades(tx, EMPRESA_INICIAL);
+        await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 8 } });
+        console.log('Catálogo ordenado en ocho especialidades.');
       }
     },
     { timeout: 60_000 },

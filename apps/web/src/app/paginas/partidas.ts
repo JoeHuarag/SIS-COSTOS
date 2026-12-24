@@ -5,6 +5,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { Api, Sesion } from '../nucleo/api';
 import { coincide, enArbol, type Especialidad, importe, type PartidaResumen } from '../nucleo/catalogo';
@@ -18,6 +19,7 @@ import { coincide, enArbol, type Especialidad, importe, type PartidaResumen } fr
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatSelectModule,
     RouterLink,
   ],
   template: `
@@ -38,7 +40,16 @@ import { coincide, enArbol, type Especialidad, importe, type PartidaResumen } fr
     </div>
 
     <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
-      <mat-form-field class="max-w-md" subscriptSizing="dynamic">
+      <mat-form-field class="max-w-sm" subscriptSizing="dynamic">
+        <mat-label>Especialidad</mat-label>
+        <mat-select [ngModel]="especialidadId()" (ngModelChange)="especialidadId.set($event)">
+          <mat-option value="">Todas</mat-option>
+          @for (e of principales(); track e.id; let i = $index) {
+            <mat-option [value]="e.id">{{ i + 1 }}. {{ e.nombre }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field class="max-w-xs" subscriptSizing="dynamic">
         <mat-label>Buscar por código o nombre</mat-label>
         <input matInput type="search" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" />
       </mat-form-field>
@@ -131,6 +142,10 @@ export class Partidas {
   private readonly especialidades = signal<Especialidad[]>([]);
   private readonly partidas = signal<PartidaResumen[]>([]);
   protected readonly cargando = signal(true);
+  protected readonly especialidadId = signal('');
+  protected readonly principales = computed(() =>
+    this.especialidades().filter((e) => !e.padreId && (e.activo || this.inactivas())),
+  );
   protected readonly busqueda = signal('');
   protected readonly inactivas = signal(false);
   protected readonly cerradas = signal<string[]>([]);
@@ -145,7 +160,10 @@ export class Partidas {
       (p) => p.especialidadId,
     );
     return enArbol(this.especialidades())
-      .filter((e) => visibles.has(e.id))
+      .filter((e) => {
+        const elegida = this.especialidadId();
+        return visibles.has(e.id) && (!elegida || e.id === elegida || e.padreId === elegida);
+      })
       .map((e) => ({
         ...e,
         partidas: visibles.get(e.id)!,

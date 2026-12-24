@@ -172,6 +172,8 @@ enum ModoLinea {
 model Recurso {
   id        String          @id @db.Uuid
   empresaId String          @map("empresa_id") @db.Uuid
+  /// Vacío al insertar: la base de datos lo numera.
+  codigo    String          @default("") @db.VarChar(12)
   tipo      TipoRecurso
   nombre    String          @db.VarChar(200)
   unidadId  String          @map("unidad_id") @db.Uuid
@@ -192,6 +194,7 @@ model Recurso {
 
   @@unique([id, empresaId])
   @@unique([empresaId, tipo, nombre])
+  @@unique([empresaId, codigo])
   @@index([unidadId])
   @@map("recurso")
 }

@@ -61,15 +61,18 @@ En el catálogo maestro:
 
 - **Insumos:** escriba el precio en la tabla y pulse Enter. Se quita la marca de simulado y se recalculan las partidas que lo usan. El precio anterior queda en *Historial de precios*.
 - **Partidas y APU:** abra una partida para cambiar consumos, desperdicio o rendimiento. El precio unitario cambia mientras escribe y se guarda con *Guardar*.
-- **Especialidades:** son los títulos con que se ordena la cotización. Se abren desde *Partidas y APU*, con el botón *Especialidades y unidades*. Cada una muestra debajo sus clasificaciones. Se pueden crear, ordenar, desactivar o duplicar con todas sus partidas. Aquí también están las unidades.
+- **Especialidades:** son los títulos con que se ordena la cotización. Se abren desde *Partidas y APU*, con el botón *Especialidades y unidades*. Cada una muestra debajo sus clasificaciones. Se pueden crear, ordenar, desactivar o duplicar con todas sus partidas. Aquí también están las unidades. El catálogo inicial tiene ocho principales, de *Obras provisionales y trabajos preliminares* a *Comunicaciones y sistemas especiales*.
+- **Buscar por especialidad:** en *Partidas y APU*, elija la especialidad y la lista muestra solo sus partidas. Dentro de una partida, los campos *Especialidad*, *Clasificación* y *Partida* permiten pasar a otra sin volver a la lista. Para mover una partida de especialidad se usa *Pertenece a*.
 
-Cada insumo del APU se calcula de una de estas formas:
+El análisis agrupa los insumos en mano de obra, materiales, equipos, transporte y subcontratos, cada uno con su subtotal:
 
-| Cálculo | Valor que se escribe | Consumo por unidad |
-|---|---|---|
-| Cantidad | Consumo directo | Valor |
-| Cuadrilla | Número de trabajadores o equipos | Valor × horas por jornada ÷ rendimiento |
-| % mano de obra | Porcentaje, por ejemplo 3 | Porcentaje del costo de mano de obra |
+| Columna | Qué se escribe |
+|---|---|
+| Cuadrilla | Número de trabajadores o equipos, solo en insumos medidos por hora. La cantidad sale sola: cuadrilla × horas de jornada ÷ rendimiento |
+| Cantidad | Consumo por unidad. Donde hay cuadrilla, se puede escribir si está vacía |
+| Cantidad con unidad %MO | Porcentaje del costo de mano de obra, por ejemplo 3 |
+
+El *Metrado* del pie sirve para probar cuánto costaría y cuántos días tomaría. No se guarda.
 
 El desperdicio aumenta el consumo. Las horas por jornada se cambian en *Empresa*.
 
