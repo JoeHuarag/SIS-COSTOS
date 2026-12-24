@@ -42,6 +42,7 @@ interface Borrador {
   unidadId: string;
   especificacion: string;
   rendimiento: string;
+  jornada: string;
   metodo: MetodoMetrado | null;
   cantidadBase: string;
   sugerida: boolean;
@@ -57,6 +58,7 @@ const VACIO: Borrador = {
   unidadId: '',
   especificacion: '',
   rendimiento: '',
+  jornada: '8',
   metodo: null,
   cantidadBase: '',
   sugerida: false,
@@ -304,7 +306,20 @@ const GRUPOS: { nombre: string; tipos: TipoRecurso[] }[] = [
               />
               {{ unidadActual() || 'unidades' }} / día
             </label>
-            <span>Jornada <span class="ml-1 font-medium tabular-nums">{{ jornada() }} h</span></span>
+            <label class="flex items-center gap-2">
+              Jornada
+              <select
+                class="celda"
+                name="jornada"
+                [disabled]="!editable"
+                [ngModel]="b.jornada"
+                (ngModelChange)="cambiar({ jornada: $event })"
+              >
+                @for (h of horas(); track h) {
+                  <option [value]="h">{{ h }} h</option>
+                }
+              </select>
+            </label>
             <span class="ml-auto text-base font-semibold">
               Costo unitario directo{{ unidadActual() ? ' por ' + unidadActual() : '' }}
               <span class="ml-3 tabular-nums" data-prueba="precio-unitario"
@@ -547,7 +562,11 @@ export class PartidaPagina implements ConCambios {
   });
   protected readonly unidades = signal<Unidad[]>([]);
   private readonly recursos = signal<Recurso[]>([]);
-  protected readonly jornada = signal('8');
+  private readonly jornadaEmpresa = signal('8');
+  /** De 1 a 8 horas, más la de la empresa si es distinta. */
+  protected readonly horas = computed(() => [
+    ...new Set(['1', '2', '3', '4', '5', '6', '7', '8', this.jornadaEmpresa()]),
+  ]);
   protected readonly borrador = signal<Borrador>(VACIO);
   protected readonly relacion = signal<PartidaDetalle | null>(null);
   protected readonly lista = (l: PartidaDetalle['sustituyeA']) =>
@@ -560,7 +579,7 @@ export class PartidaPagina implements ConCambios {
 
   /** Vista inmediata. Al guardar, el servidor recalcula con el mismo motor. */
   protected readonly calculo = computed(() =>
-    calcularApu({ horasJornada: this.jornada(), ...this.borrador() }),
+    calcularApu({ horasJornada: this.borrador().jornada, ...this.borrador() }),
   );
   protected readonly grupos = computed(() => {
     const c = this.calculo();
@@ -620,7 +639,7 @@ export class PartidaPagina implements ConCambios {
       this.especialidades.set(enArbol(especialidades));
       this.unidades.set(unidades);
       this.recursos.set(recursos);
-      this.jornada.set(partida?.horasJornada ?? empresa?.horasJornada ?? '8');
+      this.jornadaEmpresa.set(partida?.jornadaEmpresa ?? empresa?.horasJornada ?? '8');
       this.mostrar(partida);
       this.relacion.set(id === 'nueva' ? null : partida);
       if (partida && id === 'nueva') {
@@ -643,6 +662,7 @@ export class PartidaPagina implements ConCambios {
             unidadId: p.unidadId,
             especificacion: p.especificacion ?? '',
             rendimiento: p.rendimiento ?? '',
+            jornada: p.horasJornada,
             metodo: p.metodo,
             cantidadBase: p.cantidadBase ?? '',
             sugerida: p.sugerida,
@@ -650,7 +670,7 @@ export class PartidaPagina implements ConCambios {
             version: p.version,
             lineas: p.lineas.map((l) => ({ ...l, valor: cuatroDecimales(l.valor) })),
           }
-        : VACIO,
+        : { ...VACIO, jornada: this.jornadaEmpresa() },
     );
     this.sucio.set(false);
     this.ubicar();
@@ -738,9 +758,11 @@ export class PartidaPagina implements ConCambios {
     if (vacia) return this.api.avisar(`Falta la cuadrilla o la cantidad de ${vacia.nombre}`);
     if (b.metodo && !b.cantidadBase) return this.api.avisar('Escriba la cantidad base de la estimación');
     this.guardando.set(true);
-    const { version, activo, lineas, ...datos } = b;
+    const { version, activo, lineas, jornada, ...datos } = b;
     const cuerpo = {
       ...datos,
+      // Si coincide con la de la empresa, la sigue cuando esta cambie.
+      horasJornada: jornada === this.jornadaEmpresa() ? null : Number(jornada),
       lineas: lineas.map(({ recursoId, modo, valor, desperdicio }) => ({
         recursoId,
         modo,

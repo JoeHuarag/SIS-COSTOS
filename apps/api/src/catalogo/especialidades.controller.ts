@@ -161,6 +161,7 @@ export class EspecialidadesServicio {
           especificacion: p.especificacion,
           unidadId: p.unidadId,
           rendimiento: p.rendimiento,
+          horasJornada: p.horasJornada,
           metodo: p.metodo,
           cantidadBase: p.cantidadBase,
           // Encender la copia y el original contaría dos veces el costo.

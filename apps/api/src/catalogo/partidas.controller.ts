@@ -30,6 +30,7 @@ import {
   IsString,
   IsUUID,
   Length,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
@@ -57,6 +58,8 @@ export class CrearPartidaDto {
   @VacioANulo() @IsOptional() @IsString() @MaxLength(2000) especificacion?: string | null;
   @IsUUID() unidadId: string;
   @VacioANulo() @IsOptional() @EsDecimal(10, 4) rendimiento?: string | null;
+  /** Vacío: la jornada de la empresa. */
+  @IsOptional() @IsInt() @Min(1) @Max(8) horasJornada?: number | null;
   @IsOptional() @IsIn(METODOS_METRADO) metodo?: MetodoMetrado | null;
   @VacioANulo() @IsOptional() @EsDecimal(10, 4) cantidadBase?: string | null;
   @IsOptional() @IsBoolean() sugerida?: boolean;
@@ -82,9 +85,9 @@ type PartidaCompleta = Prisma.PartidaGetPayload<{ include: typeof DETALLE }>;
 export class PartidasServicio {
   constructor(private readonly bd: Bd) {}
 
-  private calcular(p: PartidaCompleta, horasJornada: string) {
+  private calcular(p: PartidaCompleta, jornadaEmpresa: string) {
     return calcularApu({
-      horasJornada,
+      horasJornada: p.horasJornada?.toString() ?? jornadaEmpresa,
       rendimiento: p.rendimiento?.toFixed() ?? null,
       lineas: p.lineas.map((l) => ({
         tipo: l.recurso.tipo,
@@ -117,7 +120,8 @@ export class PartidasServicio {
       porCotizar: faltaPrecio(lineas.map((l) => ({ modo: l.modo, precio: l.recurso.precio.toFixed() }))),
       ...(conApu
         ? {
-            horasJornada: jornada,
+            horasJornada: p.horasJornada?.toString() ?? jornada,
+            jornadaEmpresa: jornada,
             lineas: lineas.map((l, i) => ({
               recursoId: l.recursoId,
               codigo: l.recurso.codigo,
@@ -222,6 +226,7 @@ export class PartidasServicio {
       especificacion: p.especificacion,
       unidad: p.unidad.codigo,
       rendimiento: p.rendimiento,
+      horasJornada: p.horasJornada ?? jornada,
       metodo: p.metodo,
       cantidadBase: p.cantidadBase,
       sugerida: p.sugerida,

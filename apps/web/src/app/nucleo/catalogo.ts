@@ -68,7 +68,9 @@ export interface PartidaDetalle extends PartidaResumen {
   sustituyeA?: { id: string; codigo: string; nombre: string }[];
   sustituidaPor?: { id: string; codigo: string; nombre: string }[];
   version: number;
+  /** La propia de la partida o, si no tiene, la de la empresa. */
   horasJornada: string;
+  jornadaEmpresa: string;
   porTipo: ResultadoApu['porTipo'];
   lineas: LineaPartida[];
 }

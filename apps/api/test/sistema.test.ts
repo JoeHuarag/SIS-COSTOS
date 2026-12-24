@@ -336,6 +336,19 @@ describe('catálogo', () => {
     expect(precios.map((x) => x.precio)).toEqual(['2', '1.005']);
   });
 
+  it('cada partida puede tener su jornada, de 1 a 8 horas', async () => {
+    const mo = await nuevoRecurso({ nombre: `Peón ${sufijo}`, tipo: 'MANO_OBRA', precio: '20' });
+    const lineas = [{ recursoId: mo.id, modo: 'CUADRILLA', valor: '1', desperdicio: '0' }];
+    const con = (horasJornada: unknown) =>
+      admin.api('POST', 'partidas', cuerpo(lineas, { rendimiento: '10', horasJornada }));
+    for (const [horas, precio, jornada] of [[null, '16.00', '8'], [4, '8.00', '4'], [1, '2.00', '1']] as const) {
+      const r = await con(horas);
+      expect(r.status).toBe(201);
+      expect(await r.json()).toMatchObject({ precioUnitario: precio, horasJornada: jornada, jornadaEmpresa: '8' });
+    }
+    for (const malo of [0, 9, 1.5, '4']) expect((await con(malo)).status).toBe(400);
+  });
+
   it('no acepta importes enviados por el navegador', async () => {
     const r = await admin.api('POST', 'partidas', cuerpo([], { precioUnitario: '1' }));
     expect(r.status).toBe(400);

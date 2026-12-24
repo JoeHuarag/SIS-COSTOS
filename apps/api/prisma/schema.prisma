@@ -226,6 +226,8 @@ model Partida {
   unidadId       String         @map("unidad_id") @db.Uuid
   /// Unidades por jornada. Solo lo usan las líneas por cuadrilla.
   rendimiento    Decimal?       @db.Decimal(14, 4)
+  /// Nulo: usa la jornada de la empresa.
+  horasJornada   Int?           @map("horas_jornada") @db.SmallInt
   /// Estimación por área: cantidad para una vivienda de 2 pisos de 95 m².
   metodo         MetodoMetrado?
   cantidadBase   Decimal?       @map("cantidad_base") @db.Decimal(14, 4)

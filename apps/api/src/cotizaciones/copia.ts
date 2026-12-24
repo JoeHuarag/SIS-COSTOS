@@ -19,7 +19,7 @@ type PartidaCatalogo = Prisma.PartidaGetPayload<{ include: typeof CON_APU }>;
 export async function leerCatalogo(tx: Tx, where: Prisma.PartidaWhereInput) {
   const { horasJornada } = await tx.empresa.findFirstOrThrow({ select: { horasJornada: true } });
   const partidas = await tx.partida.findMany({ where, include: CON_APU, orderBy: { codigo: 'asc' } });
-  return partidas.map((p) => ({ ...p, apu: copiarApu(p, horasJornada.toFixed()) }));
+  return partidas.map((p) => ({ ...p, apu: copiarApu(p, p.horasJornada?.toString() ?? horasJornada.toFixed()) }));
 }
 
 function copiarApu(p: PartidaCatalogo, horasJornada: string): ApuCopiado {
