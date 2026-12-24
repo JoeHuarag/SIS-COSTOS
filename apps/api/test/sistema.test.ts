@@ -341,6 +341,24 @@ describe('catálogo', () => {
     expect(r.status).toBe(400);
   });
 
+  it('actualiza la mano de obra con CAPECO, o avisa sin cambiar nada', async () => {
+    const { navegador } = await crearUsuario(rol('consulta').id, 'consulta-capeco');
+    expect((await navegador.api('POST', 'recursos/capeco')).status).toBe(403);
+    type R = { nombre: string; tipo: string; precio: string; fuente: string | null };
+    const precios = async () =>
+      (await admin.json<R[]>('recursos')).filter((x) => x.tipo === 'MANO_OBRA').map((x) => [x.nombre, x.precio]);
+    const antes = await precios();
+    const r = await admin.api('POST', 'recursos/capeco');
+    // Depende de la web de CAPECO: sin ella, 422 y los precios intactos.
+    expect([200, 422]).toContain(r.status);
+    const c = r.ok ? ((await r.json()) as { categorias: { nombre: string; ahora: string }[] }).categorias : [];
+    if (r.ok) expect(c.map((x) => x.nombre)).toEqual(['Operario', 'Oficial', 'Peón']);
+    const nuevos = new Map(c.map((x) => [x.nombre, x.ahora]));
+    expect((await precios()).map(([n, p]) => [n, Number(p)])).toEqual(
+      antes.map(([n, p]) => [n, Number(nuevos.get(n!) ?? p)]),
+    );
+  }, 60_000);
+
   it('dos ediciones simultáneas: solo una se guarda, sin líneas mezcladas', async () => {
     const [a, b] = recursos;
     const p = (await (await admin.api('POST', 'partidas', cuerpo([linea(a!.id, '1')]))).json()) as Partida;

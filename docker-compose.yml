@@ -98,6 +98,7 @@ services:
       KEYCLOAK_URL_INTERNA: http://keycloak:8080/auth
       KC_CLIENTE_WEB_SECRETO: ${KC_CLIENTE_WEB_SECRETO:?}
       KC_CLIENTE_ADMIN_SECRETO: ${KC_CLIENTE_ADMIN_SECRETO:?}
+      CAPECO_URL: http://capeco:3001
       API_DOCUMENTACION: ${API_DOCUMENTACION:-0}
     depends_on:
       instalador: { condition: service_completed_successfully }
@@ -107,6 +108,21 @@ services:
       interval: 5s
       retries: 20
     networks: [interna]
+
+  # Lee la tabla pública de CAPECO. Es el único que consulta internet: no tiene
+  # claves, y si se detiene el resto del sistema sigue funcionando.
+  capeco:
+    <<: *reinicio
+    build: { context: ., dockerfile: apps/api/Dockerfile, target: produccion }
+    command: [node, dist/capeco/servidor.js]
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 384m
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3001/salud').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      retries: 20
+    networks: [interna, publica]
 
   web:
     <<: *reinicio

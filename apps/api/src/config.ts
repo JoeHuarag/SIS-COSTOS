@@ -13,6 +13,7 @@ export function leerConfig() {
     origen: new URL(urlPublica).origin,
     databaseUrl: requerida('DATABASE_URL'),
     valkeyUrl: requerida('VALKEY_URL'),
+    capecoUrl: requerida('CAPECO_URL').replace(/\/$/, ''),
     documentacion: process.env.API_DOCUMENTACION === '1',
     keycloak: {
       urlInterna: requerida('KEYCLOAK_URL_INTERNA').replace(/\/$/, ''),

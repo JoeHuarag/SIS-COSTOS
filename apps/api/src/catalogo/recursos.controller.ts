@@ -2,12 +2,15 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  Inject,
   Injectable,
   NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
   Put,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
@@ -25,10 +28,19 @@ import { TIPOS_RECURSO, type TipoRecurso } from '@construct-cost/motor-calculo';
 import { randomUUID } from 'node:crypto';
 import { Requiere } from '../auth/guardia.js';
 import { Sesion, type SesionActiva } from '../auth/sesion.js';
+import { CONFIG, type Config } from '../config.js';
 import { auditar } from '../comun/auditar.js';
 import { Bd, type Tx } from '../comun/bd.js';
 import { EsDecimal, Recortar, VacioANulo } from '../comun/dto.js';
 import { exigirVersion } from '../comun/errores-version.js';
+import { hoyEnLima, type TablaCapeco } from '../capeco/tabla.js';
+
+const fecha = (f: string) => f.split('-').reverse().join('/');
+const CATEGORIAS = [
+  ['Operario', 'operario'],
+  ['Oficial', 'oficial'],
+  ['Peón', 'peon'],
+] as const;
 
 export class CrearRecursoDto {
   @IsIn(TIPOS_RECURSO) tipo: TipoRecurso;
@@ -52,7 +64,10 @@ const DETALLE = {
 
 @Injectable()
 export class RecursosServicio {
-  constructor(private readonly bd: Bd) {}
+  constructor(
+    private readonly bd: Bd,
+    @Inject(CONFIG) private readonly config: Config,
+  ) {}
 
   async listar(s: SesionActiva) {
     const filas = await this.bd.con(s, (tx) =>
@@ -91,32 +106,79 @@ export class RecursosServicio {
     });
   }
 
-  editar(s: SesionActiva, id: string, { version, ...datos }: EditarRecursoDto) {
-    return this.bd.con(s, async (tx) => {
-      const anterior = await this.obtener(tx, id);
-      const cambioPrecio =
-        !anterior.precio.equals(datos.precio) || anterior.simulado !== datos.simulado;
-      exigirVersion(
-        await tx.recurso.updateMany({
-          where: { id, version },
-          data: {
-            ...datos,
-            ...(cambioPrecio ? { precioEn: new Date() } : {}),
-            version: { increment: 1 },
-          },
-        }),
-      );
-      if (cambioPrecio) await this.registrarPrecio(tx, s, id, datos);
-      const nuevo = await this.obtener(tx, id);
-      await auditar(tx, s, {
-        accion: 'recurso.editar',
-        entidad: 'recurso',
-        entidadId: id,
-        anterior: { ...anterior, unidad: anterior.unidad.codigo },
-        nuevo: { ...nuevo, unidad: nuevo.unidad.codigo },
-      });
-      return nuevo;
+  editar(s: SesionActiva, id: string, dto: EditarRecursoDto) {
+    return this.bd.con(s, (tx) => this.guardar(tx, s, id, dto));
+  }
+
+  private async guardar(tx: Tx, s: SesionActiva, id: string, { version, ...datos }: EditarRecursoDto) {
+    const anterior = await this.obtener(tx, id);
+    const cambioPrecio =
+      !anterior.precio.equals(datos.precio) || anterior.simulado !== datos.simulado;
+    exigirVersion(
+      await tx.recurso.updateMany({
+        where: { id, version },
+        data: {
+          ...datos,
+          ...(cambioPrecio ? { precioEn: new Date() } : {}),
+          version: { increment: 1 },
+        },
+      }),
+    );
+    if (cambioPrecio) await this.registrarPrecio(tx, s, id, datos);
+    const nuevo = await this.obtener(tx, id);
+    await auditar(tx, s, {
+      accion: 'recurso.editar',
+      entidad: 'recurso',
+      entidadId: id,
+      anterior: { ...anterior, unidad: anterior.unidad.codigo },
+      nuevo: { ...nuevo, unidad: nuevo.unidad.codigo },
     });
+    return nuevo;
+  }
+
+  private async tablaCapeco(): Promise<TablaCapeco | null> {
+    try {
+      const r = await fetch(`${this.config.capecoUrl}/tabla`, { signal: AbortSignal.timeout(50_000) });
+      if (!r.ok) throw new Error(String(r.status));
+      return ((await r.json()) as { tabla: TablaCapeco | null }).tabla;
+    } catch {
+      throw new UnprocessableEntityException(
+        'No se pudo consultar la web de CAPECO. Revise la conexión a internet de esta PC e intente otra vez',
+      );
+    }
+  }
+
+  /** Trae el costo de hora-hombre vigente. Las cotizaciones existentes no cambian. */
+  async actualizarCapeco(s: SesionActiva) {
+    const tabla = await this.tablaCapeco();
+    if (!tabla)
+      throw new UnprocessableEntityException('No se encontró la tabla de CAPECO en su web. No se cambió ningún precio');
+    const vigente = tabla.hasta >= hoyEnLima();
+    const { desde, hasta, url } = tabla;
+    const categorias = await this.bd.con(s, async (tx) => {
+      const filas = await tx.recurso.findMany({
+        where: { tipo: 'MANO_OBRA', activo: true, nombre: { in: CATEGORIAS.map(([n]) => n) }, unidad: { codigo: 'hh' } },
+        include: DETALLE,
+      });
+      const lista = [];
+      for (const [nombre, clave] of CATEGORIAS) {
+        const r = filas.find((f) => f.nombre === nombre);
+        if (!r) continue;
+        const precio = tabla[clave];
+        const cambia = vigente && !r.precio.equals(precio);
+        if (cambia) {
+          const { tipo, unidadId, ubicacion, activo, version } = r;
+          const fuente = `Tabla CAPECO-FTCCP ${desde.slice(0, 4)}, vigente del ${fecha(desde)} al ${fecha(hasta)}`;
+          const datos = { tipo, nombre, unidadId, precio, proveedor: null, fuente, ubicacion, simulado: false, activo };
+          await this.guardar(tx, s, r.id, { ...datos, version });
+        }
+        lista.push({ nombre, antes: r.precio, ahora: cambia ? precio : r.precio, cambia, partidas: r._count.lineas });
+      }
+      return lista;
+    });
+    if (!categorias.length)
+      throw new UnprocessableEntityException('No hay insumos de mano de obra llamados Operario, Oficial y Peón en hh');
+    return { vigente, desde, hasta, url, categorias };
   }
 
   historial(s: SesionActiva, id: string) {
@@ -153,6 +215,13 @@ export class RecursosController {
   @Requiere('precios.ver', 'precios.editar')
   crear(@Sesion() s: SesionActiva, @Body() dto: CrearRecursoDto) {
     return this.servicio.crear(s, dto);
+  }
+
+  @Post('capeco')
+  @HttpCode(200)
+  @Requiere('precios.ver', 'precios.editar')
+  actualizarCapeco(@Sesion() s: SesionActiva) {
+    return this.servicio.actualizarCapeco(s);
   }
 
   @Put(':id')
