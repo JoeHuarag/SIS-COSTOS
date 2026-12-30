@@ -31,6 +31,7 @@ const ACCIONES: Record<string, string> = {
   'plano.subir': 'Cargó un plano',
   'plano.medir': 'Midió un plano',
   'plano.eliminar': 'Eliminó un plano',
+  'registros.limpiar': 'Eliminó cotizaciones y planos para empezar de nuevo',
   'cotizacion.crear': 'Creó una cotización',
   'cotizacion.editar': 'Editó una cotización',
   'cotizacion.duplicar': 'Duplicó una cotización',

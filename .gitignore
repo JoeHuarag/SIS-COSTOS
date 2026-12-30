@@ -8,3 +8,4 @@ dist/
 certificado-red.crt
 apps/api/src/generado/
 apps/web/public/pdfjs/
+respaldos/

@@ -233,6 +233,25 @@ Para volver a dejarlo solo en esta PC:
 powershell -ExecutionPolicy Bypass -File .\iniciar.ps1 -SoloEstaPC
 ```
 
+## Empezar de nuevo
+
+Elimina las cotizaciones y los planos. Conserva clientes, proyectos, insumos, precios, APU y usuarios. Las cotizaciones aprobadas y sus planos no se eliminan.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\limpiar.ps1
+```
+
+Muestra cuántos registros eliminará y pide escribir `BORRAR`. Antes guarda una copia de la base de datos en la carpeta `respaldos`, que contiene los datos de la empresa: no la comparta. Si no quedan cotizaciones, la numeración vuelve a empezar en 0001.
+
+Para volver a una copia, use su nombre en el segundo comando. Se pierde lo registrado después de esa copia.
+
+```powershell
+docker compose stop api
+docker compose cp respaldos/NOMBRE.dump postgres:/tmp/respaldo.dump
+docker compose exec -T postgres pg_restore -U postgres -d construct --clean --if-exists --single-transaction /tmp/respaldo.dump
+docker compose start api
+```
+
 ## Problemas frecuentes
 
 | Síntoma | Solución |
