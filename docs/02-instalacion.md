@@ -51,7 +51,7 @@ La instalación trae dos catálogos que conviven:
 
 En el catálogo maestro:
 
-- La mano de obra es la oficial de CAPECO-FTCCP y vence el **31/12/2026**. En *Insumos*, *Actualizar con CAPECO* lee la tabla oficial de su web, cambia *Operario*, *Oficial* y *Peón* y recalcula todas sus partidas. Necesita internet. La tabla sale una vez al año, entre diciembre y enero; mientras no esté, el botón avisa y no cambia nada.
+- La mano de obra es la oficial de CAPECO-FTCCP y vence el **31/12/2026**. En *Partidas y APU*, *Actualizar con CAPECO* lee la tabla oficial de su web, cambia *Operario*, *Oficial* y *Peón* y recalcula todas sus partidas. Necesita internet. La tabla sale una vez al año, entre diciembre y enero; mientras no esté, el botón avisa y no cambia nada.
 - CAPECO no publica en su web precios de materiales ni de partidas. Esos se cambian en *Insumos*.
 - Los materiales tienen precio comercial y cada insumo indica su fuente. Los rendimientos, cuadrillas y consumos son criterio técnico: valídelos con su experiencia.
 - 156 partidas tienen precio completo. Las otras 213 dicen **por cotizar**: les falta el precio de algún material, equipo o servicio, que aparece con S/ 0.00. En *Insumos*, marque *Solo por cotizar* para ver la lista y escriba los precios.
@@ -141,7 +141,7 @@ Con el contorno listo, el sistema busca dentro de cada planta puertas, ventanas,
 - En la cotización cada metrado dice de dónde sale: *del plano*, *estimado* o *manual*. Lo escrito a mano manda.
 - Si falta leer un piso, todo se estima por área hasta completarlo.
 - Un plano escaneado no se puede leer: agregue las filas a mano. En un plano sin capas o con muchas tramas se reconoce menos.
-- Para que una partida propia use una cantidad del plano, elíjala en la partida, en *Si el plano se lee, usa*.
+- Para que una partida propia use una cantidad del plano, elíjala en la partida, en *Opciones avanzadas*, *Si el plano se lee, usa*.
 
 ### Corregir o marcar a mano
 

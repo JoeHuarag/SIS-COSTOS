@@ -223,59 +223,64 @@ const GRUPOS: { nombre: string; tipos: TipoRecurso[] }[] = [
               }
             </mat-select>
           </mat-form-field>
-          <mat-form-field class="md:col-span-6">
-            <mat-label>Especificación técnica</mat-label>
-            <textarea
-              matInput
-              name="especificacion"
-              rows="2"
-              maxlength="2000"
-              [ngModel]="b.especificacion"
-              (ngModelChange)="cambiar({ especificacion: $event })"
-            ></textarea>
-          </mat-form-field>
-          <mat-form-field class="md:col-span-3">
-            <mat-label>Estimación del metrado</mat-label>
-            <mat-select
-              name="metodo"
-              [disabled]="!editable"
-              [ngModel]="b.metodo"
-              (ngModelChange)="cambiar({ metodo: $event })"
-            >
-              <mat-option [value]="null">Sin estimación, se escribe a mano</mat-option>
-              @for (m of metodos; track m) {
-                <mat-option [value]="m">Según {{ nombreMetodo[m].toLowerCase() }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-          <mat-form-field class="md:col-span-3">
-            <mat-label>Cantidad base</mat-label>
-            <input
-              matInput
-              name="cantidadBase"
-              inputmode="decimal"
-              class="text-right"
-              [disabled]="!editable || !b.metodo"
-              [ngModel]="b.cantidadBase"
-              (ngModelChange)="cambiar({ cantidadBase: normalizar($event) })"
-            />
-            <span matTextSuffix>&nbsp;{{ unidadActual() }}</span>
-            <mat-hint>Para una vivienda de 2 pisos de 95 m²</mat-hint>
-          </mat-form-field>
-          <mat-form-field class="md:col-span-6">
-            <mat-label>Si el plano se lee, usa</mat-label>
-            <mat-select
-              name="metradoPlano"
-              [disabled]="!editable"
-              [ngModel]="b.metradoPlano"
-              (ngModelChange)="cambiar({ metradoPlano: $event })"
-            >
-              <mat-option [value]="null">Ninguna cantidad del plano</mat-option>
-              @for (m of metradosPlano; track m) {
-                <mat-option [value]="m">{{ nombreMetradoPlano[m] }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
+          <details class="md:col-span-6">
+            <summary class="cursor-pointer py-2 text-tenue">Opciones avanzadas: especificación y metrado automático</summary>
+            <div class="mt-3 grid gap-x-4 gap-y-1 md:grid-cols-6">
+              <mat-form-field class="md:col-span-6">
+                <mat-label>Especificación técnica</mat-label>
+                <textarea
+                  matInput
+                  name="especificacion"
+                  rows="2"
+                  maxlength="2000"
+                  [ngModel]="b.especificacion"
+                  (ngModelChange)="cambiar({ especificacion: $event })"
+                ></textarea>
+              </mat-form-field>
+              <mat-form-field class="md:col-span-3">
+                <mat-label>Estimación del metrado</mat-label>
+                <mat-select
+                  name="metodo"
+                  [disabled]="!editable"
+                  [ngModel]="b.metodo"
+                  (ngModelChange)="cambiar({ metodo: $event })"
+                >
+                  <mat-option [value]="null">Sin estimación, se escribe a mano</mat-option>
+                  @for (m of metodos; track m) {
+                    <mat-option [value]="m">Según {{ nombreMetodo[m].toLowerCase() }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field class="md:col-span-3">
+                <mat-label>Cantidad base</mat-label>
+                <input
+                  matInput
+                  name="cantidadBase"
+                  inputmode="decimal"
+                  class="text-right"
+                  [disabled]="!editable || !b.metodo"
+                  [ngModel]="b.cantidadBase"
+                  (ngModelChange)="cambiar({ cantidadBase: normalizar($event) })"
+                />
+                <span matTextSuffix>&nbsp;{{ unidadActual() }}</span>
+                <mat-hint>Para una vivienda de 2 pisos de 95 m²</mat-hint>
+              </mat-form-field>
+              <mat-form-field class="md:col-span-6">
+                <mat-label>Si el plano se lee, usa</mat-label>
+                <mat-select
+                  name="metradoPlano"
+                  [disabled]="!editable"
+                  [ngModel]="b.metradoPlano"
+                  (ngModelChange)="cambiar({ metradoPlano: $event })"
+                >
+                  <mat-option [value]="null">Ninguna cantidad del plano</mat-option>
+                  @for (m of metradosPlano; track m) {
+                    <mat-option [value]="m">{{ nombreMetradoPlano[m] }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            </div>
+          </details>
           <mat-slide-toggle
             class="mt-2 md:col-span-3"
             name="sugerida"

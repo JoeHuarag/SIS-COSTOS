@@ -9,10 +9,12 @@ import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { Api, Sesion } from '../nucleo/api';
 import { coincide, enArbol, type Especialidad, importe, type PartidaResumen } from '../nucleo/catalogo';
+import { BotonCapeco } from './capeco';
 
 @Component({
   selector: 'cc-partidas',
   imports: [
+    BotonCapeco,
     FormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -34,6 +36,9 @@ import { coincide, enArbol, type Especialidad, importe, type PartidaResumen } fr
         }
       </div>
       <a mat-button routerLink="/especialidades">Especialidades y unidades</a>
+      @if (sesion.puede('precios.editar') && conPrecios) {
+        <cc-boton-capeco (actualizado)="cargar()" />
+      }
       @if (sesion.puede('catalogo.editar') && conPrecios) {
         <a mat-flat-button routerLink="/partidas/nueva"><mat-icon>add</mat-icon>Nueva partida</a>
       }
@@ -175,7 +180,7 @@ export class Partidas {
     void this.cargar();
   }
 
-  private async cargar() {
+  protected async cargar() {
     try {
       const [e, p] = await Promise.all([
         this.api.leer<Especialidad[]>('especialidades'),
