@@ -92,6 +92,8 @@ El rendimiento se calcula solo: rendimiento = cuadrilla × jornada ÷ horas-homb
    - **Por actividades:** empieza vacía y lleva solo lo que agregue. El área es opcional.
    - **Vivienda completa:** trae todas las partidas de una casa con el metrado estimado.
 
+La lista muestra las 10 cotizaciones más recientes. Con *Anteriores* ve las demás; la búsqueda revisa todas.
+
 ### Por actividades
 
 1. Pulse *Agregar partidas*, marque las que necesite y pulse *Agregar*. Aparecen primero las de su lista de APU; marque *Buscar también en el catálogo completo* para ver el resto.

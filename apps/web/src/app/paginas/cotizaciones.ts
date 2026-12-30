@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -12,6 +12,8 @@ import { Api, Sesion } from '../nucleo/api';
 import { coincide, importe } from '../nucleo/catalogo';
 import { type CotizacionResumen, NOMBRE_ESTADO } from '../nucleo/cotizacion';
 import { nuevaCotizacion } from './dialogo-nueva-cotizacion';
+
+const POR_PAGINA = 10;
 
 @Component({
   selector: 'cc-cotizaciones',
@@ -54,7 +56,7 @@ import { nuevaCotizacion } from './dialogo-nueva-cotizacion';
           </tr>
         </thead>
         <tbody>
-          @for (c of visibles(); track c.id) {
+          @for (c of deLaPagina(); track c.id) {
             <tr [class.opacity-60]="c.estado === 'ANULADA'">
               <td class="whitespace-nowrap">
                 <a class="font-medium text-acento hover:underline" [routerLink]="['/cotizaciones', c.id]">{{
@@ -105,6 +107,17 @@ import { nuevaCotizacion } from './dialogo-nueva-cotizacion';
         </tbody>
       </table>
     </div>
+    @if (paginas() > 1) {
+      <nav class="mt-3 flex items-center justify-end gap-2" aria-label="Páginas de cotizaciones">
+        <span class="text-tenue tabular-nums" aria-live="polite">{{ rango() }}</span>
+        <button mat-button [disabled]="pagina() === 0" (click)="pagina.set(pagina() - 1)">
+          <mat-icon>chevron_left</mat-icon>Más recientes
+        </button>
+        <button mat-button [disabled]="pagina() === paginas() - 1" (click)="pagina.set(pagina() + 1)">
+          <mat-icon iconPositionEnd>chevron_right</mat-icon>Anteriores
+        </button>
+      </nav>
+    }
   `,
 })
 export class Cotizaciones {
@@ -132,6 +145,18 @@ export class Cotizaciones {
         ),
     ),
   );
+
+  protected readonly paginas = computed(() => Math.ceil(this.visibles().length / POR_PAGINA));
+  /** Vuelve a las más recientes cuando cambia la búsqueda o el filtro. */
+  protected readonly pagina = linkedSignal({ source: this.visibles, computation: () => 0 });
+  protected readonly deLaPagina = computed(() =>
+    this.visibles().slice(this.pagina() * POR_PAGINA, (this.pagina() + 1) * POR_PAGINA),
+  );
+  protected readonly rango = computed(() => {
+    const desde = this.pagina() * POR_PAGINA;
+    const total = this.visibles().length;
+    return `${desde + 1} a ${Math.min(desde + POR_PAGINA, total)} de ${total}`;
+  });
 
   constructor() {
     effect(() => this.busqueda.set(this.buscar() ?? ''));
