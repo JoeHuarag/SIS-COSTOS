@@ -86,7 +86,7 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
           }
         </div>
         @if (editable()) {
-          <button mat-stroked-button (click)="agregar()"><mat-icon>add</mat-icon>Agregar partida</button>
+          <button mat-stroked-button (click)="agregar()"><mat-icon>add</mat-icon>Agregar partidas</button>
         }
         @if (c.margenes) {
           <button mat-stroked-button [matMenuTriggerFor]="descargas" [disabled]="ocupado()">
@@ -134,23 +134,27 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
               min="1"
               max="60"
               class="text-right"
-              [disabled]="!editable()"
-              [ngModel]="c.areas.length"
+              [disabled]="!editable() || !c.areas.length"
+              [ngModel]="c.areas.length || null"
               (ngModelChange)="cambiarPisos($event)"
             />
           </mat-form-field>
           <mat-form-field class="md:col-span-2">
-            <mat-label>{{ distintas() ? 'Área del piso 1' : 'Área por piso' }}</mat-label>
+            <mat-label>{{ distintas() ? 'Área del piso 1' : c.porActividades ? 'Área por piso (opcional)' : 'Área por piso' }}</mat-label>
             <input
               matInput
               inputmode="decimal"
               class="text-right"
               [disabled]="!editable()"
-              [ngModel]="c.areas[0]"
+              [ngModel]="c.areas[0] ?? ''"
               (ngModelChange)="cambiarArea(0, $event)"
             />
             <span matTextSuffix>&nbsp;m²</span>
-            <mat-hint>{{ importe(r.areaTotal) }} m² en total</mat-hint>
+            @if (c.areas.length) {
+              <mat-hint>{{ importe(r.areaTotal) }} m² en total</mat-hint>
+            } @else {
+              <mat-hint>Con el área se estiman algunos metrados</mat-hint>
+            }
           </mat-form-field>
           <mat-form-field class="md:col-span-3">
             <mat-label>Título (opcional)</mat-label>
@@ -222,9 +226,11 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
 
       <div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1">
         <h2 class="flex-1 text-lg font-semibold">Presupuesto</h2>
-        <mat-checkbox [ngModel]="todas()" (ngModelChange)="todas.set($event)">
-          Mostrar partidas no incluidas ({{ apagadas() }})
-        </mat-checkbox>
+        @if (!c.porActividades) {
+          <mat-checkbox [ngModel]="todas()" (ngModelChange)="todas.set($event)">
+            Mostrar partidas no incluidas ({{ apagadas() }})
+          </mat-checkbox>
+        }
         <button mat-button (click)="cerradas.set(cerradas().length ? [] : idsSecciones())">
           {{ cerradas().length ? 'Expandir' : 'Contraer' }}
         </button>
@@ -233,7 +239,9 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
         <table class="tabla hoja">
           <thead>
             <tr>
-              <th class="w-14"><span class="sr-only">Incluir</span></th>
+              @if (!c.porActividades) {
+                <th class="w-14"><span class="sr-only">Incluir</span></th>
+              }
               <th>Partida</th>
               <th>Ud.</th>
               <th class="text-right!">Metrado</th>
@@ -245,6 +253,7 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
           @for (g of grupos(); track g.id) {
             <tbody>
               <tr class="bg-acento/8" [class.apagada]="!g.activa">
+                @if (!c.porActividades) {
                 <td class="py-1!">
                   <mat-slide-toggle
                     hideIcon
@@ -254,6 +263,7 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
                     (ngModelChange)="incluirSeccion(g.id, $event)"
                   />
                 </td>
+                }
                 <td class="py-1! font-semibold" colspan="3" [class.pl-8!]="g.padreId">
                   @if (g.partidas.length) {
                     <button
@@ -276,6 +286,7 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
                 @for (p of g.partidas; track p.id) {
                   @let x = r.partidas[p.id]!;
                   <tr [class.apagada]="!x.activa">
+                    @if (!c.porActividades) {
                     <td class="py-1!">
                       <mat-checkbox
                         [disabled]="!editable()"
@@ -284,8 +295,16 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
                         (ngModelChange)="incluirPartida(p, $event)"
                       />
                     </td>
+                    }
                     <td class="min-w-52">
-                      <span class="mr-1 text-tenue tabular-nums">{{ p.codigo }}</span> {{ p.nombre }}
+                      <span class="mr-1 text-tenue tabular-nums">{{ p.codigo }}</span>
+                      @if (p.origenId && verApu) {
+                        <a class="hover:underline" title="Ver su análisis de precio" [routerLink]="['/partidas', p.origenId]">{{
+                          p.nombre
+                        }}</a>
+                      } @else {
+                        {{ p.nombre }}
+                      }
                     </td>
                     <td>{{ p.unidad }}</td>
                     <td class="py-1! text-right whitespace-nowrap">
@@ -304,6 +323,8 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
                         } @else {
                           <span class="mr-1 text-xs text-tenue">manual</span>
                         }
+                      } @else if (x.activa && !+x.metrado) {
+                        <span class="mr-1 text-xs font-medium text-aviso">por llenar</span>
                       } @else if (p.metradoPlano) {
                         <span class="mr-1 text-xs font-medium text-acento">del plano</span>
                       } @else if (p.metodo) {
@@ -311,6 +332,7 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
                       }
                       <input
                         class="celda metrado w-28 text-right"
+                        [class.border-aviso!]="x.activa && !+x.metrado"
                         inputmode="decimal"
                         [disabled]="!editable()"
                         [attr.aria-label]="'Metrado de ' + p.nombre"
@@ -350,7 +372,7 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
                     </td>
                     <td class="text-right font-medium tabular-nums">{{ importe(x.parcial) }}</td>
                     <td class="w-10 py-0!">
-                      @if (editable() && !p.origenId) {
+                      @if (editable() && (c.porActividades || !p.origenId)) {
                         <button mat-icon-button (click)="quitar(p)" [attr.aria-label]="'Quitar ' + p.nombre">
                           <mat-icon>close</mat-icon>
                         </button>
@@ -359,6 +381,19 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
                   </tr>
                 }
               }
+            </tbody>
+          } @empty {
+            <tbody>
+              <tr>
+                <td [attr.colspan]="c.porActividades ? 6 : 7" class="py-10! text-center">
+                  <p class="text-tenue">Todavía no hay partidas en esta cotización.</p>
+                  @if (editable()) {
+                    <button mat-flat-button class="mt-4" (click)="agregar()">
+                      <mat-icon>add</mat-icon>Agregar partidas
+                    </button>
+                  }
+                </td>
+              </tr>
             </tbody>
           }
         </table>
@@ -471,11 +506,13 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
                   <td></td>
                   <td>{{ importe(r.total) }}</td>
                 </tr>
-                <tr class="text-tenue">
-                  <th scope="row">Por m² sin IGV</th>
-                  <td></td>
-                  <td>{{ importe(r.porM2SinIgv) }}</td>
-                </tr>
+                @if (c.areas.length) {
+                  <tr class="text-tenue">
+                    <th scope="row">Por m² sin IGV</th>
+                    <td></td>
+                    <td>{{ importe(r.porM2SinIgv) }}</td>
+                  </tr>
+                }
               </tbody>
             </table>
           </section>
@@ -526,10 +563,12 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
             <div class="text-xs text-tenue">Total con IGV S/</div>
             <div class="text-lg font-semibold tabular-nums" data-prueba="total">{{ importe(r.total) }}</div>
           </div>
-          <div>
-            <div class="text-xs text-tenue">Por m² S/</div>
-            <div class="font-semibold tabular-nums">{{ importe(r.porM2) }}</div>
-          </div>
+          @if (c.areas.length) {
+            <div>
+              <div class="text-xs text-tenue">Por m² S/</div>
+              <div class="font-semibold tabular-nums">{{ importe(r.porM2) }}</div>
+            </div>
+          }
         }
         @if (editable()) {
           <div class="ml-auto flex items-center gap-3">
@@ -572,6 +611,7 @@ export class CotizacionPagina implements ConCambios {
   private readonly sesion = inject(Sesion);
   protected readonly puedeEditar = this.sesion.puede('cotizaciones.editar');
   protected readonly puedeAprobar = this.sesion.puede('cotizaciones.aprobar');
+  protected readonly verApu = this.sesion.puede('catalogo.ver') && this.sesion.puede('precios.ver');
   readonly id = input.required<string>();
 
   protected readonly importe = importe;
@@ -675,6 +715,9 @@ export class CotizacionPagina implements ConCambios {
   }
   protected cambiarArea(i: number, valor: string) {
     const area = normalizarDecimal(valor);
+    const { porActividades, areas } = this.borrador()!;
+    if (porActividades && !this.distintas() && (!area || !areas.length))
+      return this.cambiar({ areas: area ? [area] : [] });
     this.cambiar({
       areas: this.borrador()!.areas.map((a, k) => (k === i || !this.distintas() ? area : a)),
     });
@@ -818,14 +861,19 @@ export class CotizacionPagina implements ConCambios {
 
   protected async agregar() {
     if (!(await this.sinPendientes())) return;
-    const c = await abrirDialogo<Cotizacion>(this.dialogo, DialogoAgregar, { cotizacion: this.borrador() });
+    const antes = this.borrador()!;
+    const c = await abrirDialogo<Cotizacion>(this.dialogo, DialogoAgregar, { cotizacion: antes }, '760px');
     if (!c) return;
     this.mostrar(c);
-    this.api.avisar('Partida agregada');
+    const n = c.partidas.length - antes.partidas.length;
+    this.api.avisar(n === 1 ? 'Partida agregada' : `${n} partidas agregadas`);
   }
 
   protected async quitar(p: PartidaCotizada) {
-    if (!confirm(`¿Quitar ${p.nombre} de esta cotización?`) || !(await this.sinPendientes())) return;
+    // Lo que viene del catálogo se vuelve a agregar igual; lo escrito a mano se perdería.
+    const sePierde = !p.origenId || p.metradoManual !== null || p.precioManual !== null;
+    if (sePierde && !confirm(`¿Quitar ${p.nombre} de esta cotización? Se pierde lo que escribió a mano.`)) return;
+    if (!(await this.sinPendientes())) return;
     const { id, version } = this.borrador()!;
     await this.aplicar(
       () => this.api.enviar('DELETE', `cotizaciones/${id}/partidas/${p.id}?version=${version}`),

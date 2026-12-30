@@ -418,7 +418,9 @@ model Cotizacion {
   /// Datos de la empresa, el cliente y la obra al aprobar.
   emision         Json?
   moneda          String              @db.Char(3)
-  /// Área techada de cada piso, del primero al último.
+  /// Empieza vacía y solo lleva lo que se agrega. Falso: vivienda completa estimada.
+  porActividades  Boolean             @default(false) @map("por_actividades")
+  /// Área techada de cada piso, del primero al último. Vacía solo por actividades.
   areas           Decimal[]           @db.Decimal(10, 2)
   contingencia    Decimal             @default(0) @db.Decimal(5, 2)
   imprevistos     Decimal             @default(0) @db.Decimal(5, 2)

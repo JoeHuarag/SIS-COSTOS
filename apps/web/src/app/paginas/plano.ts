@@ -446,9 +446,17 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
                 mat-flat-button
                 class="mt-4 w-full"
                 [disabled]="!!resumen().pendientes.length || ocupado()"
-                (click)="cotizar()"
+                (click)="cotizar(true)"
               >
-                {{ p.cotizaciones.length ? 'Crear otra cotización' : 'Cotizar con este plano' }}
+                Cotizar por actividades
+              </button>
+              <button
+                mat-stroked-button
+                class="mt-2 w-full"
+                [disabled]="!!resumen().pendientes.length || ocupado()"
+                (click)="cotizar(false)"
+              >
+                Cotizar vivienda completa
               </button>
             }
             @if (p.cotizaciones.length) {
@@ -1172,7 +1180,8 @@ export class PlanoPagina implements OnDestroy {
     }
   }
 
-  protected async cotizar() {
+  /** Por actividades empieza vacía; la vivienda completa trae todas las partidas estimadas. */
+  protected async cotizar(porActividades: boolean) {
     if (this.sucio() && !(await this.guardar())) return;
     const { id, proyecto, areas } = this.plano()!;
     this.ocupado.set(true);
@@ -1180,6 +1189,7 @@ export class PlanoPagina implements OnDestroy {
       const c = await this.api.enviar<Cotizacion>('POST', 'cotizaciones', {
         proyectoId: proyecto.id,
         planoId: id,
+        porActividades,
         areas,
       });
       await this.router.navigate(['/cotizaciones', c.id]);

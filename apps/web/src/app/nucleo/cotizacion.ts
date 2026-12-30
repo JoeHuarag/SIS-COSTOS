@@ -77,6 +77,8 @@ export interface CotizacionResumen {
 export type Margenes = Record<Tasa, string> & { descuentoModo: ModoDescuento; descuento: string };
 export interface PartidaCotizada extends PartidaCotizacion {
   origenId: string | null;
+  /** Qué cantidad del plano le corresponde. */
+  origenPlano: string | null;
   codigo: string;
   nombre: string;
   especificacion: string | null;
@@ -96,6 +98,8 @@ export interface Cotizacion {
   aprobadoEn: string | null;
   version: number;
   creadoPor: string;
+  /** Empieza vacía y solo lleva lo que se agrega. */
+  porActividades: boolean;
   proyecto: ProyectoCotizado;
   /** Plano del que salieron las áreas, con lo que mide ahora. */
   plano: {
@@ -146,14 +150,21 @@ export function advertencias(c: Cotizacion, r: ResultadoCotizacion): string[] {
     PartidaCotizada[],
     PartidaCotizada[],
   ];
+  // En la vivienda completa el catálogo ya reparte: el lavatorio y su trampa usan el mismo conteo.
+  const repetidas = c.porActividades
+    ? [...Map.groupBy(activas.filter((p) => p.metradoPlano && p.metradoManual === null), (p) => p.origenPlano).values()].filter(
+        (l) => l.length > 1,
+      )
+    : [];
   return [
     ...(c.areas.length > PISOS_MAXIMOS_ESTIMACION && estimadas.length
       ? [
           `La estimación por área sirve hasta ${PISOS_MAXIMOS_ESTIMACION} pisos. La cimentación no aumenta con los pisos: escriba los metrados de estructuras según los planos.`,
         ]
       : []),
-    ...(sinMetrado.length ? [`Encendidas con metrado cero: ${nombres(sinMetrado)}.`] : []),
-    ...(sinPrecio.length ? [`Encendidas con precio cero: ${nombres(sinPrecio)}.`] : []),
+    ...(sinMetrado.length ? [`Falta el metrado de: ${nombres(sinMetrado)}.`] : []),
+    ...repetidas.map((l) => `Usan la misma cantidad del plano: ${nombres(l)}. Si se reparten el trabajo, corrija el metrado.`),
+    ...(sinPrecio.length ? [`Falta el precio de: ${nombres(sinPrecio)}.`] : []),
     ...(incompletas.length
       ? [`Con insumos por cotizar, su precio está incompleto: ${nombres(incompletas)}.`]
       : []),

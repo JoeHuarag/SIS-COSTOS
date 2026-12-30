@@ -76,8 +76,12 @@ import { nuevaCotizacion } from './dialogo-nueva-cotizacion';
                 <div class="text-tenue">{{ c.proyecto.cliente.nombre }}</div>
               </td>
               <td class="whitespace-nowrap">
-                {{ importe(c.areaTotal) }} m²
-                <div class="text-tenue">{{ c.pisos }} {{ c.pisos === 1 ? 'piso' : 'pisos' }}</div>
+                @if (c.pisos) {
+                  {{ importe(c.areaTotal) }} m²
+                  <div class="text-tenue">{{ c.pisos }} {{ c.pisos === 1 ? 'piso' : 'pisos' }}</div>
+                } @else {
+                  <span class="text-tenue">Sin área</span>
+                }
               </td>
               <td class="text-right tabular-nums">{{ importe(c.costoDirecto) }}</td>
               @if (conMargenes) {

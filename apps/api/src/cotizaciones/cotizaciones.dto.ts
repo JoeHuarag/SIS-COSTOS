@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsIn,
@@ -31,7 +32,9 @@ export class CrearCotizacionDto {
   /** Plano del que se midieron las áreas. */
   @IsOptional() @IsUUID() planoId?: string | null;
   @VacioANulo() @IsOptional() @IsString() @MaxLength(120) titulo?: string | null;
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(60) @EsArea() areas: string[];
+  @IsOptional() @IsBoolean() porActividades?: boolean;
+  /** Por actividades puede ir vacía. */
+  @IsArray() @ArrayMaxSize(60) @EsArea() areas: string[];
 }
 
 export class VersionDto {
@@ -72,7 +75,7 @@ export class GuardarCotizacionDto extends VersionDto {
   /** Salen en el documento del cliente. */
   @VacioANulo() @IsOptional() @IsString() @MaxLength(2000) condiciones?: string | null;
   @IsOptional() @IsInt() @Min(1) @Max(365) validezDias?: number;
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(60) @EsArea() areas: string[];
+  @IsArray() @ArrayMaxSize(60) @EsArea() areas: string[];
   @IsOptional() @ValidateNested() @Type(() => MargenesDto) margenes?: MargenesDto;
   @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => SeccionDto)
   secciones: SeccionDto[];
@@ -80,16 +83,17 @@ export class GuardarCotizacionDto extends VersionDto {
   partidas: PartidaCotizadaDto[];
 }
 
-/** Una partida del catálogo o una propia de esta cotización. */
+/** Partidas del catálogo o una propia de esta cotización. */
 export class AgregarPartidaDto extends VersionDto {
-  @IsOptional() @IsUUID() catalogoId?: string;
-  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoId) @IsUUID() seccionId?: string;
-  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoId) @Recortar() @IsString() @Length(2, 200)
+  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ArrayUnique() @IsUUID(undefined, { each: true })
+  catalogoIds?: string[];
+  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoIds) @IsUUID() seccionId?: string;
+  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoIds) @Recortar() @IsString() @Length(2, 200)
   nombre?: string;
-  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoId) @Recortar() @IsString() @Length(1, 12)
+  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoIds) @Recortar() @IsString() @Length(1, 12)
   unidad?: string;
-  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoId) @EsDecimal(9, 2) precio?: string;
-  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoId) @EsDecimal(9, 3) metrado?: string;
+  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoIds) @EsDecimal(9, 2) precio?: string;
+  @ValidateIf((o: AgregarPartidaDto) => !o.catalogoIds) @EsDecimal(9, 3) metrado?: string;
 }
 
 export class AprobarDto extends VersionDto {

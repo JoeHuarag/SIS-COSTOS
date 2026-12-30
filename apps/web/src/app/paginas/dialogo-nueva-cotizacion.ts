@@ -6,6 +6,7 @@ import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angu
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import type { Router } from '@angular/router';
 import { Api, mensajeDe, Sesion } from '../nucleo/api';
@@ -23,6 +24,7 @@ import { abrirDialogo, DialogoProyecto } from './dialogos-comercial';
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatRadioModule,
     MatSelectModule,
     ReactiveFormsModule,
   ],
@@ -71,9 +73,23 @@ import { abrirDialogo, DialogoProyecto } from './dialogos-comercial';
             </button>
           </div>
           <p class="mt-3 text-tenue">
-            Después marcará una medida conocida y el contorno de cada piso. El sistema calcula los m² y cotiza.
+            Después marcará una medida conocida y el contorno de cada piso. El sistema calcula los m² y ahí elige si cotiza por
+            actividades o la vivienda completa.
           </p>
         } @else {
+        <fieldset class="mb-4">
+          <legend class="mb-2 font-medium">Qué va a cotizar</legend>
+          <mat-radio-group class="grid gap-1" [value]="porActividades()" (change)="elegirTipo($event.value)">
+            <mat-radio-button [value]="true">
+              Por actividades
+              <span class="block text-tenue">Empieza vacía y agrega solo lo que va a hacer.</span>
+            </mat-radio-button>
+            <mat-radio-button [value]="false">
+              Vivienda completa
+              <span class="block text-tenue">Estima todas las partidas de una casa según su área.</span>
+            </mat-radio-button>
+          </mat-radio-group>
+        </fieldset>
         <div class="grid grid-cols-2 gap-4">
           <mat-form-field>
             <mat-label>Número de pisos</mat-label>
@@ -84,6 +100,9 @@ import { abrirDialogo, DialogoProyecto } from './dialogos-comercial';
             <mat-label>Área por piso</mat-label>
             <input matInput inputmode="decimal" formControlName="area" class="text-right" />
             <span matTextSuffix>&nbsp;m²</span>
+            @if (porActividades()) {
+              <mat-hint>Opcional, para estimar metrados</mat-hint>
+            }
             <mat-error>Mayor que cero, hasta 2 decimales</mat-error>
           </mat-form-field>
         </div>
@@ -120,9 +139,11 @@ class DialogoCotizacion {
   protected readonly form = inject(NonNullableFormBuilder).group({
     proyectoId: ['', Validators.required],
     pisos: [1, [Validators.required, Validators.min(1), Validators.max(60), Validators.pattern(/^\d+$/)]],
-    area: ['', [Validators.required, Validators.pattern(/^\s*(?!0+([.,]0+)?\s*$)\d{1,6}([.,]\d{1,2})?\s*$/)]],
+    area: ['', [Validators.pattern(/^\s*(?!0+([.,]0+)?\s*$)\d{1,6}([.,]\d{1,2})?\s*$/)]],
     titulo: [''],
   });
+
+  protected readonly porActividades = signal(true);
 
   constructor() {
     void this.cargar();
@@ -141,6 +162,14 @@ class DialogoCotizacion {
     if (!p) return;
     await this.cargar();
     this.form.controls.proyectoId.setValue(p.id);
+  }
+
+  protected elegirTipo(porActividades: boolean) {
+    this.porActividades.set(porActividades);
+    const { area } = this.form.controls;
+    if (porActividades) area.removeValidators(Validators.required);
+    else area.addValidators(Validators.required);
+    area.updateValueAndValidity();
   }
 
   protected elegir(archivos: FileList | null) {
@@ -185,7 +214,8 @@ class DialogoCotizacion {
       const c = await this.api.enviar<Cotizacion>('POST', 'cotizaciones', {
         proyectoId,
         titulo,
-        areas: Array.from({ length: pisos }, () => normalizarDecimal(area)),
+        porActividades: this.porActividades(),
+        areas: area.trim() ? Array.from({ length: pisos }, () => normalizarDecimal(area)) : [],
       });
       this.ref.close(['/cotizaciones', c.id]);
     } catch (e) {

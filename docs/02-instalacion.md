@@ -87,10 +87,26 @@ El rendimiento se calcula solo: rendimiento = cuadrilla × jornada ÷ horas-homb
 ## Cotizaciones
 
 1. En *Cotizaciones*, pulse *Nueva cotización*. Desde ahí también puede crear el proyecto y el cliente.
-2. Elija cómo obtener las áreas: *Escribir pisos y metros* o *Cargar plano* (vea la sección siguiente). El sistema estima los metrados con las reglas del Excel y enciende 41 partidas, el mismo alcance que cotiza el Excel. Las demás se ven con *Mostrar partidas no incluidas*.
-3. Encienda o apague especialidades y partidas. Apagar *Arquitectura* apaga también sus subespecialidades.
-4. Escriba encima del metrado o del precio para reemplazarlos. Queda la marca *manual*: púlsela, o borre la celda, para volver al valor calculado.
-5. Ajuste gastos generales, utilidad, descuento e IGV en *Totales* y pulse *Guardar*.
+2. Elija *Escribir pisos y metros* o *Cargar plano* (vea la sección siguiente) y el tipo de cotización:
+   - **Por actividades:** empieza vacía y lleva solo lo que agregue. El área es opcional.
+   - **Vivienda completa:** trae todas las partidas de una casa con el metrado estimado.
+
+### Por actividades
+
+1. Pulse *Agregar partidas*, marque las que necesite y pulse *Agregar*. Aparecen primero las de su lista de APU; marque *Buscar también en el catálogo completo* para ver el resto.
+2. Cada una entra con el precio de su APU. El metrado sale del plano si lo mide, o estimado si depende del área. Lo demás dice **por llenar**: escríbalo, porque con metrado cero no se puede aprobar.
+3. La X quita una partida. Su nombre abre el APU; si lo cambia, use *Actualizar precios del catálogo* para traerlo a la cotización.
+
+- Si agrega otra vez la misma partida, entra por llenar, para separar el metrado por piso o ambiente.
+- Si dos partidas distintas usan la misma cantidad del plano, por ejemplo dos tipos de puerta, el sistema avisa para que reparta el metrado.
+- Para algo que no tiene APU, use *Solo para esta cotización* y escriba descripción, unidad, metrado y precio.
+
+### Vivienda completa
+
+1. El sistema estima los metrados con las reglas del Excel y enciende 41 partidas, el mismo alcance que cotiza el Excel. Las demás se ven con *Mostrar partidas no incluidas*.
+2. Encienda o apague especialidades y partidas. Apagar *Arquitectura* apaga también sus subespecialidades.
+3. Escriba encima del metrado o del precio para reemplazarlos. Queda la marca *manual*: púlsela, o borre la celda, para volver al valor calculado.
+4. Ajuste gastos generales, utilidad, descuento e IGV en *Totales* y pulse *Guardar*.
 
 | Regla | Detalle |
 |---|---|
@@ -134,7 +150,7 @@ Con el contorno listo, el sistema busca dentro de cada planta puertas, ventanas,
 1. **Revise la lista.** Lo que se ve claro viene marcado. Lo dudoso viene sin marcar y no entra al presupuesto hasta que lo marque. Corrija, quite o agregue filas.
 2. **Escriba la altura de piso a techo.** Una planta no la trae y sin ella no se miden muros ni columnas.
 3. **Escriba el alto** de ventanas, mamparas y parapetos.
-4. Pulse *Cotizar con este plano*.
+4. Pulse *Cotizar por actividades* o *Cotizar vivienda completa*.
 
 | Se lee del plano | Se usa en |
 | --- | --- |
@@ -160,7 +176,7 @@ Pulse *Corregir a mano*. En fotos y escaneos, que no traen líneas, este es el �
 3. **Área:** pulse las esquinas del área techada de cada piso y cierre en el primer punto. Con la tecla Mayús la línea sale recta. Si varios pisos son iguales, dibuje uno y asígnele todos.
    En un PDF exportado de AutoCAD, el punto se pega a la esquina o al cruce de líneas más cercano, señalado con un cuadro rosado. Desmarque *Pegar a esquinas* para marcar libre. En fotos y escaneos no hay esquinas que detectar y se marca a pulso.
 4. **Vacío:** marque patios, ductos o vacíos que se restan.
-5. Pulse *Cotizar con este plano*.
+5. Pulse *Cotizar por actividades* o *Cotizar vivienda completa*.
 
 Para acercar, use los botones o Ctrl y la rueda del mouse. Para corregir un contorno, elija *Mover*, púlselo y arrastre sus puntos.
 

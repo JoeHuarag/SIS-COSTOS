@@ -102,8 +102,12 @@ export function crearPdf(d: Documento, detallado = false): Promise<Buffer> {
           ['Detalle', d.titulo],
           ['Ubicación', p.ubicacion],
           ['Tipo', p.tipoObra],
-          ['Pisos', detalleAreas],
-          ['Área total', `${conMiles(d.areaTotal)} m²`],
+          ...(areas.length
+            ? ([
+                ['Pisos', detalleAreas],
+                ['Área total', `${conMiles(d.areaTotal)} m²`],
+              ] as [string, string][])
+            : []),
         ],
         304,
         y,

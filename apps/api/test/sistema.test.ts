@@ -660,11 +660,11 @@ describe('cotizaciones', () => {
     expect(c.calculo.partidas[gas.id]!.parcial).toBe('3001.00');
 
     const muro = partida(base, 'Muro de soga, ladrillo King Kong 18 huecos, mortero 1:4');
-    r = await admin.api('POST', `cotizaciones/${base.id}/partidas`, { version: c.version, catalogoId: muro.origenId });
+    r = await admin.api('POST', `cotizaciones/${base.id}/partidas`, { version: c.version, catalogoIds: [muro.origenId] });
     c = (await r.json()) as Cotizacion;
     expect(c.partidas.filter((p) => p.origenId === muro.origenId)).toHaveLength(2);
     const maestra = (await admin.json<{ id: string; codigo: string }[]>('partidas')).find((p) => p.codigo === 'CM08.02.06')!;
-    r = await admin.api('POST', `cotizaciones/${base.id}/partidas`, { version: c.version, catalogoId: maestra.id });
+    r = await admin.api('POST', `cotizaciones/${base.id}/partidas`, { version: c.version, catalogoIds: [maestra.id] });
     c = (await r.json()) as Cotizacion;
     const switch24 = c.partidas.find((p) => p.codigo === 'CM08.02.06')!;
     expect(c.calculo.partidas[switch24.id]!.precioUnitario).toBe('762.18');
@@ -952,6 +952,48 @@ describe('cotizaciones', () => {
 
     // Una cotización sin plano no tiene de dónde traerlas.
     expect((await admin.api('POST', `cotizaciones/${base.id}/plano`, { version: base.version })).status).not.toBe(201);
+  });
+
+  it('por actividades empieza vacía y mide en el plano lo que se agrega', async () => {
+    type Act = Cotizacion & { porActividades: boolean; partidas: (Partida & { metradoPlano: string | null; metodo: string | null })[] };
+    const nueva = async (mas: object) => admin.api('POST', 'cotizaciones', { proyectoId, porActividades: true, ...mas });
+    const catalogo = await admin.json<{ id: string; codigo: string; nombre: string; activo: boolean }[]>('partidas');
+    const de = (parte: RegExp) => catalogo.find((p) => p.codigo.startsWith('CM') && parte.test(p.nombre))!;
+    const muro = de(/^Muro de soga/);
+    const limpieza = de(/^Limpieza de terreno manual/);
+
+    let c = (await (await nueva({ areas: [] })).json()) as Act;
+    expect(c).toMatchObject({ porActividades: true, areas: [], partidas: [] });
+    expect(c.calculo.total).toBe('0.00');
+    const agregar = (ids: string[]) =>
+      admin.api('POST', `cotizaciones/${c.id}/partidas`, { version: c.version, catalogoIds: ids });
+    expect((await agregar([])).status).toBe(400);
+    expect((await agregar([muro.id, crypto.randomUUID()])).status).toBe(404);
+    let r = await agregar([muro.id, limpieza.id]);
+    expect(r.status).toBe(201);
+    c = (await r.json()) as Act;
+    expect(c.partidas.every((p) => p.incluida && c.calculo.partidas[p.id]!.metrado === '0.000')).toBe(true);
+    // Con metrado cero no se aprueba.
+    expect((await admin.api('POST', `cotizaciones/${c.id}/aprobar`, { version: c.version, aceptaSimulados: true })).status).toBe(400);
+    for (const tipo of ['pdf', 'excel']) expect((await admin.pedir(`/api/v1/cotizaciones/${c.id}/${tipo}`)).status).toBe(200);
+    r = await admin.api('PUT', `cotizaciones/${c.id}`, cuerpo(c, { areas: ['95'] }));
+    c = (await r.json()) as Act;
+    expect(Number(c.calculo.partidas[partida(c, limpieza.nombre).id]!.metrado)).toBeGreaterThan(0);
+    expect((await admin.api('PUT', `cotizaciones/${c.id}`, cuerpo(c, { areas: [] }))).status).toBe(200);
+
+    const planos = await admin.json<{ id: string; nombre: string }[]>('planos');
+    const planoId = planos.find((p) => p.nombre === 'muros.pdf')!.id;
+    c = (await (await nueva({ areas: ['100', '100'], planoId })).json()) as Act;
+    expect(c.partidas).toHaveLength(0);
+    c = (await (await agregar([muro.id])).json()) as Act;
+    expect(c.calculo.partidas[c.partidas[0]!.id]!.metrado).toBe('200.000');
+    // Repetida entra por llenar: con el metrado del plano contaría dos veces.
+    c = (await (await agregar([muro.id])).json()) as Act;
+    expect(c.partidas.map((p) => c.calculo.partidas[p.id]!.metrado)).toEqual(['200.000', '0.000']);
+    c = (await (await admin.api('POST', `cotizaciones/${c.id}/plano`, { version: c.version })).json()) as Act;
+    expect(c.partidas).toHaveLength(2);
+    r = await admin.api('POST', `cotizaciones/${c.id}/duplicar`);
+    expect(await r.json()).toMatchObject({ porActividades: true });
   });
 
   it('sin permiso de márgenes solo se ve el costo directo', async () => {

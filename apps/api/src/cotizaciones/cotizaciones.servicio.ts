@@ -115,6 +115,7 @@ export class CotizacionesServicio {
       aprobadoEn: c.aprobadoEn,
       estado: c.estado,
       moneda: c.moneda,
+      porActividades: c.porActividades,
       version: c.version,
       creadoPor: c.creadoPor,
       creadoEn: c.creadoEn,
@@ -140,6 +141,7 @@ export class CotizacionesServicio {
       partidas: c.partidas.map((p, i) => ({
         ...datos.partidas[i]!,
         origenId: p.origenId,
+        origenPlano: p.origenPlano,
         codigo: p.codigo,
         nombre: p.nombre,
         especificacion: p.especificacion,
@@ -230,6 +232,8 @@ export class CotizacionesServicio {
   }
 
   crear(s: SesionActiva, dto: CrearCotizacionDto) {
+    const porActividades = !!dto.porActividades;
+    exigirArea(porActividades, dto.areas);
     return this.bd.con(s, async (tx) => {
       const proyecto = await tx.proyecto.findUnique({ where: { id: dto.proyectoId } });
       if (!proyecto) throw new NotFoundException('El proyecto no existe');
@@ -245,7 +249,7 @@ export class CotizacionesServicio {
       const id = randomUUID();
       const seccionDe = new Map(especialidades.map((e) => [e.id, randomUUID()]));
       // Solo las que se estiman por área o se sugieren. Las demás se agregan desde el catálogo.
-      const catalogo = elegirPartidas(
+      const catalogo = porActividades ? [] : elegirPartidas(
         (
           await leerCatalogo(tx, { activo: true, OR: [{ metodo: { not: null } }, { sugerida: true }] })
         ).filter((p) => seccionDe.has(p.especialidadId)),
@@ -259,6 +263,7 @@ export class CotizacionesServicio {
           ...(await this.siguienteNumero(tx, s)),
           titulo: dto.titulo,
           moneda: empresa.moneda,
+          porActividades,
           areas: dto.areas,
           gastosGenerales: empresa.gastosGenerales,
           utilidad: empresa.utilidad,
@@ -310,6 +315,8 @@ export class CotizacionesServicio {
       if (valor !== texto(p.metradoPlano) || incluida !== p.incluida)
         await tx.cotizacionPartida.update({ where: { id: p.id }, data: { metradoPlano: valor, incluida } });
     }
+    // Por actividades solo lleva lo que la persona agregó.
+    if (c.porActividades) return;
     for (const [clave, valor] of Object.entries(metrados)) {
       if (Number(valor) === 0) continue;
       const suyas = c.partidas.filter((p) => p.origenPlano === clave);
@@ -375,6 +382,7 @@ export class CotizacionesServicio {
       throw new BadRequestException('El descuento no puede pasar de 100 %');
     return this.bd.con(s, async (tx) => {
       const anterior = await this.abrir(tx, id, dto.version);
+      exigirArea(anterior.porActividades, dto.areas);
       await tx.cotizacion.update({
         where: { id },
         data: {
@@ -576,12 +584,25 @@ export class CotizacionesServicio {
   agregar(s: SesionActiva, id: string, dto: AgregarPartidaDto) {
     return this.bd.con(s, async (tx) => {
       const anterior = await this.abrir(tx, id, dto.version);
-      const orden = Math.max(-1, ...anterior.partidas.map((p) => p.orden)) + 1;
-      if (dto.catalogoId) {
-        const [p] = await leerCatalogo(tx, { id: dto.catalogoId });
-        if (!p) throw new NotFoundException('La partida no existe en el catálogo');
-        const seccionId = await this.seccionPara(tx, s, anterior, p.especialidadId);
-        await tx.cotizacionPartida.create({ data: this.copiar(s, id, seccionId, p, orden, true) });
+      let orden = Math.max(-1, ...anterior.partidas.map((p) => p.orden)) + 1;
+      if (dto.catalogoIds) {
+        const elegidas = await leerCatalogo(tx, { id: { in: dto.catalogoIds } });
+        if (elegidas.length !== dto.catalogoIds.length)
+          throw new NotFoundException('Una partida no existe en el catálogo');
+        const metrados = anterior.plano ? cantidadesDe(anterior.plano).metrados : {};
+        const yaEstan = new Set(anterior.partidas.filter((p) => p.incluida).map((p) => p.origenId));
+        for (const p of elegidas) {
+          const seccionId = await this.seccionPara(tx, s, anterior, p.especialidadId);
+          await tx.cotizacionPartida.create({
+            data: {
+              ...this.copiar(s, id, seccionId, p, orden++, true),
+              // Repetida es para separar el metrado: con el del plano o el estimado contaría dos veces.
+              ...(yaEstan.has(p.id)
+                ? { metodo: null, cantidadBase: null, origenPlano: null }
+                : { metradoPlano: metrados[p.metradoPlano as MetradoPlano] ?? null }),
+            },
+          });
+        }
       } else {
         const seccion = anterior.secciones.find((x) => x.id === dto.seccionId);
         if (!seccion) throw new NotFoundException('La especialidad no pertenece a esta cotización');
@@ -631,6 +652,7 @@ export class CotizacionesServicio {
         orden: orden + (e.padreId ? 1 : 0),
       },
     });
+    c.secciones.push(nueva);
     return nueva.id;
   }
 
@@ -692,6 +714,10 @@ export class CotizacionesServicio {
       return this.cerrar(tx, s, id, 'cotizacion.actualizar', anterior);
     });
   }
+}
+
+function exigirArea(porActividades: boolean, areas: readonly string[]) {
+  if (!porActividades && !areas.length) throw new BadRequestException('Escriba el área de al menos un piso');
 }
 
 /** Si las partidas de un borrador no tienen lo último que se midió en el plano. */

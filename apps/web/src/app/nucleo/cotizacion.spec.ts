@@ -13,6 +13,7 @@ const partida = (p: Partial<PartidaCotizada>): PartidaCotizada => ({
   precioManual: '10',
   apu: null,
   origenId: null,
+  origenPlano: null,
   codigo: '1',
   nombre: 'Zapatas',
   especificacion: null,
@@ -35,8 +36,8 @@ describe('advertencias', () => {
     expect(revisar({ metradoManual: '5' }, Array(4).fill('100'))).toBe('');
   });
   it('avisa de cantidades y precios en cero', () => {
-    expect(revisar({ cantidadBase: '0' })).toContain('metrado cero: Zapatas');
-    expect(revisar({ precioManual: '0' })).toContain('precio cero: Zapatas');
+    expect(revisar({ cantidadBase: '0' })).toContain('Falta el metrado de: Zapatas');
+    expect(revisar({ precioManual: '0' })).toContain('Falta el precio de: Zapatas');
   });
   it('avisa si falta cotizar un insumo, salvo que haya precio manual', () => {
     const linea = { tipo: 'MATERIAL', modo: 'CANTIDAD', valor: '1', desperdicio: '0', simulado: false } as const;
