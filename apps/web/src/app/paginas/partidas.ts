@@ -27,7 +27,7 @@ import { BotonCapeco } from './capeco';
   template: `
     <div class="flex flex-wrap items-center gap-3">
       <div class="flex-1">
-        <h1 class="text-2xl font-semibold tracking-tight">Partidas y APU</h1>
+        <h1 class="text-2xl font-semibold tracking-tight">Análisis de precios unitarios (APU)</h1>
         @if (porRevisar()) {
           <p class="mt-1 text-tenue">
             Antes de cotizar, reemplace en Insumos los precios marcados como simulados y complete los
@@ -39,8 +39,8 @@ import { BotonCapeco } from './capeco';
       @if (sesion.puede('precios.editar') && conPrecios) {
         <cc-boton-capeco (actualizado)="cargar()" />
       }
-      @if (sesion.puede('catalogo.editar') && conPrecios) {
-        <a mat-flat-button routerLink="/partidas/nueva"><mat-icon>add</mat-icon>Nueva partida</a>
+      @if (editable) {
+        <a mat-flat-button routerLink="/partidas/nueva"><mat-icon>add</mat-icon>Agregar partida</a>
       }
     </div>
 
@@ -77,13 +77,16 @@ import { BotonCapeco } from './capeco';
             @if (conPrecios) {
               <th class="w-40 text-right!">Precio unitario S/</th>
             }
+            @if (editable) {
+              <th class="w-14"><span class="sr-only">Quitar</span></th>
+            }
           </tr>
         </thead>
         @for (g of grupos(); track g.id) {
           <tbody>
             <tr class="bg-acento/8">
               <td class="py-1! font-semibold">{{ g.codigo }}</td>
-              <td class="py-1!" [attr.colspan]="conPrecios ? 3 : 2">
+              <td class="py-1!" [attr.colspan]="columnas - 1">
                 <button
                   class="flex w-full cursor-pointer items-center gap-2 py-1 text-left font-semibold"
                   [attr.aria-expanded]="g.abierta"
@@ -122,6 +125,18 @@ import { BotonCapeco } from './capeco';
                       {{ importe(p.precioUnitario) }}
                     </td>
                   }
+                  @if (editable) {
+                    <td class="py-0!">
+                      <button
+                        mat-icon-button
+                        title="Quitar de la lista. Sigue en el catálogo."
+                        [attr.aria-label]="'Quitar ' + p.nombre + ' de la lista'"
+                        (click)="quitar(p)"
+                      >
+                        <mat-icon>close</mat-icon>
+                      </button>
+                    </td>
+                  }
                 </tr>
               }
             }
@@ -129,8 +144,15 @@ import { BotonCapeco } from './capeco';
         } @empty {
           <tbody>
             <tr>
-              <td [attr.colspan]="conPrecios ? 4 : 3" class="text-tenue">
-                {{ cargando() ? 'Cargando…' : 'No hay partidas que coincidan.' }}
+              <td [attr.colspan]="columnas" class="text-tenue">
+                @if (cargando()) {
+                  Cargando…
+                } @else if (partidas().length) {
+                  No hay partidas que coincidan.
+                } @else {
+                  Aún no hay partidas en la lista.
+                  {{ editable ? 'Use Agregar partida para elegir una guardada o crear la suya.' : '' }}
+                }
               </td>
             </tr>
           </tbody>
@@ -143,9 +165,11 @@ export class Partidas {
   private readonly api = inject(Api);
   protected readonly sesion = inject(Sesion);
   protected readonly conPrecios = this.sesion.puede('precios.ver');
+  protected readonly editable = this.sesion.puede('catalogo.editar') && this.conPrecios;
+  protected readonly columnas = 3 + Number(this.conPrecios) + Number(this.editable);
   protected readonly importe = importe;
   private readonly especialidades = signal<Especialidad[]>([]);
-  private readonly partidas = signal<PartidaResumen[]>([]);
+  protected readonly partidas = signal<PartidaResumen[]>([]);
   protected readonly cargando = signal(true);
   protected readonly especialidadId = signal('');
   protected readonly principales = computed(() =>
@@ -187,11 +211,21 @@ export class Partidas {
         this.api.leer<PartidaResumen[]>('partidas'),
       ]);
       this.especialidades.set(e);
-      this.partidas.set(p);
+      this.partidas.set(p.filter((x) => x.enLista));
     } catch (e) {
       this.api.avisarError(e);
     } finally {
       this.cargando.set(false);
+    }
+  }
+
+  protected async quitar(p: PartidaResumen) {
+    try {
+      await this.api.enviar('DELETE', `partidas/${p.id}/lista`);
+      this.partidas.update((l) => l.filter((x) => x.id !== p.id));
+      this.api.avisar(`${p.nombre}: fuera de la lista. Sigue en el catálogo.`);
+    } catch (e) {
+      this.api.avisarError(e);
     }
   }
 

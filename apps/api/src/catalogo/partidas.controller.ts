@@ -2,7 +2,9 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Injectable,
   NotFoundException,
   Param,
@@ -257,6 +259,7 @@ export class PartidasServicio {
           id,
           empresaId: s.empresaId,
           ...datos,
+          enLista: true,
           codigo: codigo ?? (await this.siguienteCodigo(tx, especialidad.codigo)),
         },
       });
@@ -284,6 +287,7 @@ export class PartidasServicio {
           where: { id, version },
           data: {
             ...datos,
+            enLista: true,
             rendimiento: datos.rendimiento ?? null,
             codigo: codigo ?? anterior.codigo,
             version: { increment: 1 },
@@ -302,6 +306,15 @@ export class PartidasServicio {
         nuevo: this.paraHistorial(p, jornada),
       });
       return this.presentar(p, jornada, s, true);
+    });
+  }
+
+  /** Sale de la lista de la empresa, pero sigue en el catálogo y en las cotizaciones. */
+  quitarDeLista(s: SesionActiva, id: string) {
+    return this.bd.con(s, async (tx) => {
+      const { nombre } = await this.obtener(tx, id);
+      await tx.partida.update({ where: { id }, data: { enLista: false } });
+      await auditar(tx, s, { accion: 'partida.quitar', entidad: 'partida', entidadId: id, nuevo: { nombre } });
     });
   }
 }
@@ -337,5 +350,12 @@ export class PartidasController {
     @Body() dto: EditarPartidaDto,
   ) {
     return this.servicio.editar(s, id, dto);
+  }
+
+  @Delete(':id/lista')
+  @HttpCode(204)
+  @Requiere('catalogo.editar')
+  quitarDeLista(@Sesion() s: SesionActiva, @Param('id', ParseUUIDPipe) id: string) {
+    return this.servicio.quitarDeLista(s, id);
   }
 }

@@ -100,7 +100,7 @@ class DialogoCatalogo {
   imports: [MatButtonModule, MatIconModule, MatMenuModule, RouterLink],
   template: `
     <a routerLink="/partidas" class="inline-flex items-center gap-1 text-tenue hover:underline">
-      <mat-icon aria-hidden="true">chevron_left</mat-icon>Partidas y APU
+      <mat-icon aria-hidden="true">chevron_left</mat-icon>Análisis de precios unitarios (APU)
     </a>
     <div class="mt-2 flex flex-wrap items-center gap-3">
       <h1 class="flex-1 text-2xl font-semibold tracking-tight">Especialidades</h1>

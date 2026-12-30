@@ -129,6 +129,14 @@ try {
         await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 9 } });
         console.log('Partidas enlazadas con las cantidades del plano.');
       }
+      if (versionDatos < 10) {
+        // Las que alguien ya creó o cambió pasan a la lista de la empresa.
+        const n = await tx.$executeRaw`
+          UPDATE partida SET en_lista = true
+          WHERE id::text IN (SELECT entidad_id FROM auditoria WHERE accion IN ('partida.crear', 'partida.editar'))`;
+        await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 10 } });
+        console.log(`Partidas propias en la lista: ${n}.`);
+      }
     },
     { timeout: 60_000 },
   );

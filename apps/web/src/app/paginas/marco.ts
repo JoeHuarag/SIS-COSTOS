@@ -24,7 +24,7 @@ const MENU = [
   {
     grupo: 'Catálogo',
     enlaces: [
-      { ruta: '/partidas', icono: 'list_alt', nombre: 'Partidas y APU', permiso: 'catalogo.ver' },
+      { ruta: '/partidas', icono: 'list_alt', nombre: 'Análisis de precios unitarios (APU)', permiso: 'catalogo.ver' },
       { ruta: '/insumos', icono: 'inventory_2', nombre: 'Insumos', permiso: 'precios.ver' },
     ],
   },
@@ -74,9 +74,9 @@ const MENU = [
                 ariaCurrentWhenActive="page"
                 [routerLinkActiveOptions]="{ exact: m.ruta === '/' }"
                 (click)="movil() && abierto.set(false)"
-                class="enlace flex h-11 items-center gap-3 rounded-lg px-3"
+                class="enlace flex min-h-11 items-center gap-3 rounded-lg px-3 leading-tight"
               >
-                <mat-icon aria-hidden="true">{{ m.icono }}</mat-icon>{{ m.nombre }}
+                <mat-icon class="shrink-0" aria-hidden="true">{{ m.icono }}</mat-icon>{{ m.nombre }}
               </a>
             }
           }

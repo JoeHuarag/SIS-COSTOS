@@ -235,6 +235,8 @@ model Partida {
   metradoPlano   String?        @map("metrado_plano") @db.VarChar(30)
   /// Entra encendida en las cotizaciones nuevas.
   sugerida       Boolean        @default(false)
+  /// La empresa la agregó a su lista. Las demás del catálogo se ofrecen al agregar.
+  enLista        Boolean        @default(false) @map("en_lista")
   /// Partidas a las que sustituye en las cotizaciones nuevas, si no le falta ningún precio.
   reemplaza      String[]       @default([]) @db.Uuid
   activo         Boolean        @default(true)

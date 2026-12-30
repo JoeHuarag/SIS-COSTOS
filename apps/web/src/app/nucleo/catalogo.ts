@@ -39,6 +39,8 @@ export interface PartidaResumen {
   especialidadId: string;
   unidad: { id: string; codigo: string };
   activo: boolean;
+  /** La empresa la agregó. Las demás solo se ofrecen al agregar una partida. */
+  enLista: boolean;
   /** Ausentes si la persona no puede ver precios. */
   precioUnitario?: string;
   simulado?: boolean;

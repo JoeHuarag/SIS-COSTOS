@@ -168,6 +168,7 @@ export class EspecialidadesServicio {
           // Encender la copia y el original contaría dos veces el costo.
           sugerida: false,
           activo: p.activo,
+          enLista: p.enLista,
         },
         lineas: p.lineas,
       }));

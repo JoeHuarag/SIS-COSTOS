@@ -51,7 +51,7 @@ La instalación trae dos catálogos que conviven:
 
 En el catálogo maestro:
 
-- La mano de obra es la oficial de CAPECO-FTCCP y vence el **31/12/2026**. En *Partidas y APU*, *Actualizar con CAPECO* lee la tabla oficial de su web, cambia *Operario*, *Oficial* y *Peón* y recalcula todas sus partidas. Necesita internet. La tabla sale una vez al año, entre diciembre y enero; mientras no esté, el botón avisa y no cambia nada.
+- La mano de obra es la oficial de CAPECO-FTCCP y vence el **31/12/2026**. En *Análisis de precios unitarios (APU)*, *Actualizar con CAPECO* lee la tabla oficial de su web, cambia *Operario*, *Oficial* y *Peón* y recalcula todas sus partidas. Necesita internet. La tabla sale una vez al año, entre diciembre y enero; mientras no esté, el botón avisa y no cambia nada.
 - CAPECO no publica en su web precios de materiales ni de partidas. Esos se cambian en *Insumos*.
 - Los materiales tienen precio comercial y cada insumo indica su fuente. Los rendimientos, cuadrillas y consumos son criterio técnico: valídelos con su experiencia.
 - 156 partidas tienen precio completo. Las otras 213 dicen **por cotizar**: les falta el precio de algún material, equipo o servicio, que aparece con S/ 0.00. En *Insumos*, marque *Solo por cotizar* para ver la lista y escriba los precios.
@@ -60,9 +60,10 @@ En el catálogo maestro:
 
 
 - **Insumos:** escriba el precio en la tabla y pulse Enter. Se quita la marca de simulado y se recalculan las partidas que lo usan. El precio anterior queda en *Historial de precios*.
-- **Partidas y APU:** abra una partida para cambiar consumos, desperdicio o rendimiento. El precio unitario cambia mientras escribe y se guarda con *Guardar*.
-- **Especialidades:** son los títulos con que se ordena la cotización. Se abren desde *Partidas y APU*, con el botón *Especialidades y unidades*. Cada una muestra debajo sus clasificaciones. Se pueden crear, ordenar, desactivar o duplicar con todas sus partidas. Aquí también están las unidades. El catálogo inicial tiene ocho principales, de *Obras provisionales y trabajos preliminares* a *Comunicaciones y sistemas especiales*.
-- **Buscar por especialidad:** en *Partidas y APU*, elija la especialidad y la lista muestra solo sus partidas. Dentro de una partida, los campos *Especialidad*, *Clasificación* y *Partida* permiten pasar a otra sin volver a la lista. Para mover una partida de especialidad se usa *Pertenece a*.
+- **Análisis de precios unitarios (APU):** muestra solo las partidas que usted agregó. *Agregar partida* abre el análisis: elija *Especialidad*, *Clasificación* y *Partida* para traer una guardada, o escriba la suya, y pulse *Agregar a la lista*. La X la quita de la lista, no del catálogo. La lista es de toda la empresa. El presupuesto desde el área o el plano usa todo el catálogo, esté o no en la lista.
+- **Cambiar una partida:** ábrala desde la lista para cambiar consumos, desperdicio o rendimiento. El precio unitario cambia mientras escribe y se guarda con *Guardar*.
+- **Especialidades:** son los títulos con que se ordena la cotización. Se abren desde *Análisis de precios unitarios (APU)*, con el botón *Especialidades y unidades*. Cada una muestra debajo sus clasificaciones. Se pueden crear, ordenar, desactivar o duplicar con todas sus partidas. Aquí también están las unidades. El catálogo inicial tiene ocho principales, de *Obras provisionales y trabajos preliminares* a *Comunicaciones y sistemas especiales*.
+- **Buscar por especialidad:** en *Análisis de precios unitarios (APU)*, elija la especialidad y la lista muestra solo las que agregó de ella. Dentro de una partida, los campos *Especialidad*, *Clasificación* y *Partida* permiten pasar a otra sin volver a la lista. Para mover una partida de especialidad se usa *Pertenece a*.
 
 El análisis agrupa los insumos en mano de obra, materiales, equipos, transporte y subcontratos, cada uno con su subtotal:
 
@@ -99,7 +100,7 @@ El rendimiento se calcula solo: rendimiento = cuadrilla × jornada ÷ horas-homb
 | Más de 3 pisos | Avisa que las estructuras deben metrarse según planos |
 | Márgenes | Sin el permiso de márgenes solo se ve el costo directo |
 
-La estimación de cada partida (método, cantidad base y si entra encendida) se cambia en *Partidas y APU*, y rige para las cotizaciones nuevas. Una partida sin estimación y no encendida ya no se copia a las cotizaciones nuevas: se agrega desde el catálogo.
+La estimación de cada partida (método, cantidad base y si entra encendida) se cambia en *Análisis de precios unitarios (APU)*, y rige para las cotizaciones nuevas. Una partida sin estimación y no encendida ya no se copia a las cotizaciones nuevas: se agrega desde el catálogo.
 
 ### Aprobar y entregar
 

@@ -23,6 +23,7 @@ const ACCIONES: Record<string, string> = {
   'recurso.editar': 'Editó un insumo',
   'partida.crear': 'Creó una partida',
   'partida.editar': 'Editó una partida',
+  'partida.quitar': 'Quitó una partida de la lista',
   'cliente.crear': 'Creó un cliente',
   'cliente.editar': 'Editó un cliente',
   'proyecto.crear': 'Creó un proyecto',

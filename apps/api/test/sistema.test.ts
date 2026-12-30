@@ -349,6 +349,19 @@ describe('catálogo', () => {
     for (const malo of [0, 9, 1.5, '4']) expect((await con(malo)).status).toBe(400);
   });
 
+  it('la lista tiene solo las partidas agregadas; el catálogo las conserva', async () => {
+    type P = { id: string; enLista: boolean };
+    const buscar = async (id: string) => (await admin.json<P[]>('partidas')).find((x) => x.id === id);
+    const { id } = (await (await admin.api('POST', 'partidas', cuerpo([]))).json()) as P;
+    expect(await buscar(id)).toMatchObject({ enLista: true });
+    const { navegador } = await crearUsuario(rol('consulta').id, 'consulta-lista');
+    expect((await navegador.api('DELETE', `partidas/${id}/lista`)).status).toBe(403);
+    expect((await admin.api('DELETE', `partidas/${id}/lista`)).status).toBe(204);
+    expect(await buscar(id)).toMatchObject({ enLista: false });
+    const editada = await admin.api('PUT', `partidas/${id}`, cuerpo([], { activo: true, version: 1 }));
+    expect(await editada.json()).toMatchObject({ enLista: true });
+  });
+
   it('no acepta importes enviados por el navegador', async () => {
     const r = await admin.api('POST', 'partidas', cuerpo([], { precioUnitario: '1' }));
     expect(r.status).toBe(400);

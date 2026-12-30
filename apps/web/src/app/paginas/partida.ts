@@ -99,12 +99,17 @@ const GRUPOS: { nombre: string; tipos: TipoRecurso[] }[] = [
   ],
   template: `
     <a routerLink="/partidas" class="inline-flex items-center gap-1 text-tenue hover:underline">
-      <mat-icon aria-hidden="true">chevron_left</mat-icon>Partidas
+      <mat-icon aria-hidden="true">chevron_left</mat-icon>Análisis de precios unitarios (APU)
     </a>
     @if (listo()) {
       @let b = borrador();
-      @if (!esNueva()) {
+      @if (!copia()) {
         <section class="panel mt-3 grid gap-x-4 px-5 pt-5 md:grid-cols-[3fr_3fr_5fr]" aria-label="Elegir partida">
+          @if (esNueva()) {
+            <p class="mb-4 text-tenue md:col-span-3">
+              Elija una partida guardada para traer su análisis, o escriba abajo la suya.
+            </p>
+          }
           <mat-form-field>
             <mat-label>Especialidad</mat-label>
             <mat-select [ngModel]="principalId()" (ngModelChange)="elegirPrincipal($event)">
@@ -162,7 +167,7 @@ const GRUPOS: { nombre: string; tipos: TipoRecurso[] }[] = [
       <form (ngSubmit)="guardar()">
         <div class="mt-5 flex flex-wrap items-center gap-3">
           <h1 class="flex-1 text-2xl font-semibold tracking-tight">
-            {{ esNueva() ? 'Nueva partida' : b.codigo + ' ' + b.nombre }}
+            {{ esNueva() ? 'Agregar partida' : b.codigo + ' ' + b.nombre }}
           </h1>
           @if (!esNueva() && editable) {
             <a mat-button routerLink="/partidas/nueva" [queryParams]="{ copia: id() }">Duplicar</a>
@@ -171,7 +176,9 @@ const GRUPOS: { nombre: string; tipos: TipoRecurso[] }[] = [
             @if (sucio()) {
               <span class="text-tenue">Cambios sin guardar</span>
             }
-            <button mat-flat-button [disabled]="!sucio() || guardando()">Guardar</button>
+            <button mat-flat-button [disabled]="!puedeGuardar() || guardando()">
+              {{ enLista() ? 'Guardar' : 'Agregar a la lista' }}
+            </button>
           }
         </div>
 
@@ -581,14 +588,17 @@ export class PartidaPagina implements ConCambios {
     const suya = (e: Especialidad) => e.id === abierta || e.id === this.principalDe(abierta);
     return this.especialidades().filter((e) => !e.nivel && (e.activo || suya(e)));
   });
-  private readonly deLaEspecialidad = computed(() =>
-    agrupar(
-      this.especialidades(),
-      this.partidas().filter((p) => p.activo || p.id === this.id()),
-      this.principalId(),
-    ),
+  /** Sin especialidad elegida se busca en todo el catálogo. */
+  private readonly deLaEspecialidad = computed(() => {
+    const partidas = this.partidas().filter((p) => p.activo || p.id === this.id());
+    const elegida = this.principalId();
+    return (elegida ? [elegida] : this.principales().map((e) => e.id)).flatMap((id) =>
+      agrupar(this.especialidades(), partidas, id),
+    );
+  });
+  protected readonly clasificaciones = computed(() =>
+    this.principalId() ? this.deLaEspecialidad().filter((g) => g.padreId) : [],
   );
-  protected readonly clasificaciones = computed(() => this.deLaEspecialidad().filter((g) => g.padreId));
   private readonly elegidas = computed(() => {
     const c = this.clasificacionId();
     return this.deLaEspecialidad().filter((g) => !c || g.id === c);
@@ -621,6 +631,9 @@ export class PartidaPagina implements ConCambios {
   protected readonly listo = signal(false);
   protected readonly sucio = signal(false);
   protected readonly guardando = signal(false);
+  protected readonly enLista = signal(false);
+  /** Una partida guardada se agrega tal como está; lo demás, solo si hay cambios. */
+  protected readonly puedeGuardar = computed(() => this.sucio() || (!this.esNueva() && !this.enLista()));
   protected readonly buscado = signal('');
   protected readonly esNueva = computed(() => this.id() === 'nueva');
 
@@ -680,7 +693,7 @@ export class PartidaPagina implements ConCambios {
         origen ? this.api.leer<PartidaDetalle>(`partidas/${origen}`) : null,
         // Una partida guardada ya trae la jornada.
         !origen && this.sesion.puede('empresa.ver') ? this.api.leer<Empresa>('empresa') : null,
-        id === 'nueva' ? [] : this.api.leer<PartidaResumen[]>('partidas'),
+        this.api.leer<PartidaResumen[]>('partidas'),
       ]);
       this.partidas.set(partidas);
       this.especialidades.set(enArbol(especialidades));
@@ -720,6 +733,7 @@ export class PartidaPagina implements ConCambios {
           }
         : { ...VACIO, jornada: this.jornadaEmpresa() },
     );
+    this.enLista.set(!!p?.enLista && !this.esNueva());
     this.anclar();
     this.sucio.set(false);
     this.ubicar();
@@ -743,6 +757,9 @@ export class PartidaPagina implements ConCambios {
   protected elegirClasificacion(id: string) {
     this.clasificacionId.set(id);
     this.textoPartida.set('');
+    // Si va a escribir la suya, ya queda en la especialidad elegida.
+    if (this.esNueva())
+      this.borrador.update((b) => ({ ...b, especialidadId: id || this.principalId() }));
     // Después de que se cierre la lista anterior.
     setTimeout(() => this.abrirPartidas()?.openPanel(), 200);
   }
@@ -848,7 +865,7 @@ export class PartidaPagina implements ConCambios {
 
   protected async guardar() {
     const b = this.borrador();
-    if (this.guardando() || !this.sucio()) return;
+    if (this.guardando() || !this.puedeGuardar()) return;
     if (!b.nombre.trim() || !b.especialidadId || !b.unidadId)
       return this.api.avisar('Complete el nombre, a qué especialidad pertenece y la unidad');
     const vacia = b.lineas.find((l) => !Number(l.valor));
@@ -868,17 +885,17 @@ export class PartidaPagina implements ConCambios {
       })),
     };
     try {
-      const nueva = this.esNueva();
-      const p = nueva
+      const p = this.esNueva()
         ? await this.api.enviar<PartidaDetalle>('POST', 'partidas', cuerpo)
         : await this.api.enviar<PartidaDetalle>('PUT', `partidas/${this.id()}`, {
             ...cuerpo,
             activo,
             version,
           });
+      const agregada = !this.enLista();
       this.mostrar(p);
-      this.api.avisar('Partida guardada');
-      if (nueva) await this.router.navigate(['/partidas', p.id], { replaceUrl: true });
+      this.api.avisar(agregada ? 'Partida agregada a la lista' : 'Partida guardada');
+      if (agregada) await this.router.navigate(['/partidas']);
     } catch (e) {
       this.api.avisarError(e);
     } finally {
