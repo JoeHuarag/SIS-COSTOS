@@ -50,7 +50,7 @@ const sujetoDe = (r: Record<string, unknown> | null) =>
   imports: [DatePipe, MatButtonModule],
   template: `
     <h1 class="text-2xl font-semibold tracking-tight">Historial de cambios</h1>
-    <div class="panel mt-6 overflow-x-auto">
+    <div class="panel mt-6 overflow-x-auto overflow-y-hidden">
       <table class="tabla">
         <thead>
           <tr>

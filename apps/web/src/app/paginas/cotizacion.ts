@@ -235,7 +235,7 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
           {{ cerradas().length ? 'Expandir' : 'Contraer' }}
         </button>
       </div>
-      <div class="panel mt-2 overflow-x-auto">
+      <div class="panel mt-2 overflow-x-auto overflow-y-hidden">
         <table class="tabla hoja">
           <thead>
             <tr>

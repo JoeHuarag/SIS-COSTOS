@@ -39,7 +39,7 @@ import { nuevaCotizacion } from './dialogo-nueva-cotizacion';
       </mat-form-field>
       <mat-checkbox [ngModel]="anuladas()" (ngModelChange)="anuladas.set($event)">Mostrar anuladas</mat-checkbox>
     </div>
-    <div class="panel mt-4 overflow-x-auto">
+    <div class="panel mt-4 overflow-x-auto overflow-y-hidden">
       <table class="tabla">
         <thead>
           <tr>

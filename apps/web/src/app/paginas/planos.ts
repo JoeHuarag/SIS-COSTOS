@@ -26,7 +26,7 @@ import { nuevaCotizacion } from './dialogo-nueva-cotizacion';
       <mat-label>Buscar por plano, proyecto o cliente</mat-label>
       <input matInput type="search" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" />
     </mat-form-field>
-    <div class="panel mt-4 overflow-x-auto">
+    <div class="panel mt-4 overflow-x-auto overflow-y-hidden">
       <table class="tabla">
         <thead>
           <tr>

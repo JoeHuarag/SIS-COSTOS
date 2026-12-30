@@ -111,7 +111,7 @@ class DialogoCatalogo {
     <div class="mt-4 flex justify-end">
       <button mat-button (click)="alternarTodas()">{{ cerradas().length ? 'Expandir' : 'Contraer' }}</button>
     </div>
-    <div class="panel mt-1 overflow-x-auto">
+    <div class="panel mt-1 overflow-x-auto overflow-y-hidden">
       <table class="tabla">
         <thead>
           <tr>

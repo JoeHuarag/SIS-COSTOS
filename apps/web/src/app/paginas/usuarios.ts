@@ -152,7 +152,7 @@ class DialogoClave {
         <button mat-flat-button (click)="abrir()"><mat-icon>add</mat-icon>Nuevo usuario</button>
       }
     </div>
-    <div class="panel mt-6 overflow-x-auto">
+    <div class="panel mt-6 overflow-x-auto overflow-y-hidden">
       <table class="tabla">
         <thead>
           <tr>

@@ -33,6 +33,11 @@ export class CrearCotizacionDto {
   @IsOptional() @IsUUID() planoId?: string | null;
   @VacioANulo() @IsOptional() @IsString() @MaxLength(120) titulo?: string | null;
   @IsOptional() @IsBoolean() porActividades?: boolean;
+  /** Con qué partidas empieza una cotización por actividades. */
+  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ArrayUnique() @IsUUID(undefined, { each: true })
+  catalogoIds?: string[];
+  /** Las que se llevan salen de la lista de APU de la empresa. */
+  @IsOptional() @IsBoolean() quitarDeLista?: boolean;
   /** Por actividades puede ir vacía. */
   @IsArray() @ArrayMaxSize(60) @EsArea() areas: string[];
 }
@@ -87,6 +92,8 @@ export class GuardarCotizacionDto extends VersionDto {
 export class AgregarPartidaDto extends VersionDto {
   @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ArrayUnique() @IsUUID(undefined, { each: true })
   catalogoIds?: string[];
+  /** Las que se llevan salen de la lista de APU de la empresa. */
+  @IsOptional() @IsBoolean() quitarDeLista?: boolean;
   @ValidateIf((o: AgregarPartidaDto) => !o.catalogoIds) @IsUUID() seccionId?: string;
   @ValidateIf((o: AgregarPartidaDto) => !o.catalogoIds) @Recortar() @IsString() @Length(2, 200)
   nombre?: string;

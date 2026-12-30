@@ -326,7 +326,7 @@ const GRUPOS: { nombre: string; tipos: TipoRecurso[] }[] = [
         </fieldset>
 
         <h2 class="mt-7 text-lg font-semibold">Análisis de precio unitario</h2>
-        <div class="panel mt-3 overflow-x-auto">
+        <div class="panel mt-3 overflow-x-auto overflow-y-hidden">
           <div class="flex flex-wrap items-center gap-x-8 gap-y-3 border-b border-linea px-4 py-3">
             <label class="flex items-center gap-2">
               Rendimiento

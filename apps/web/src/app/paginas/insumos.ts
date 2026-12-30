@@ -263,7 +263,7 @@ class DialogoPrecios {
       </mat-checkbox>
     </div>
 
-    <div class="panel mt-4 overflow-x-auto">
+    <div class="panel mt-4 overflow-x-auto overflow-y-hidden">
       <table class="tabla">
         <thead>
           <tr>

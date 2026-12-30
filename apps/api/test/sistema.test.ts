@@ -981,6 +981,28 @@ describe('cotizaciones', () => {
     expect(Number(c.calculo.partidas[partida(c, limpieza.nombre).id]!.metrado)).toBeGreaterThan(0);
     expect((await admin.api('PUT', `cotizaciones/${c.id}`, cuerpo(c, { areas: [] }))).status).toBe(200);
 
+    // Desde la lista de APU: nueva o a un borrador, y salen de la lista solo si todo salió bien.
+    const enLista = async (id: string) =>
+      (await admin.json<{ id: string; enLista: boolean }[]>('partidas')).find((p) => p.id === id)!.enLista;
+    const propia = (await (
+      await admin.api('POST', 'partidas', {
+        especialidadId: (await admin.json<{ id: string }[]>('especialidades'))[0]!.id,
+        unidadId: (await admin.json<{ id: string }[]>('unidades'))[0]!.id,
+        nombre: 'Partida para llevar',
+        lineas: [],
+      })
+    ).json()) as { id: string };
+    const llevar = { catalogoIds: [propia.id, muro.id], quitarDeLista: true };
+    expect((await nueva({ areas: ['50'], porActividades: false, ...llevar })).status).toBe(400);
+    expect((await nueva({ areas: [], ...llevar, catalogoIds: [propia.id, crypto.randomUUID()] })).status).toBe(404);
+    expect(await enLista(propia.id)).toBe(true);
+    const llevada = (await (await nueva({ areas: [], ...llevar, quitarDeLista: false })).json()) as Act;
+    expect(llevada.partidas).toHaveLength(2);
+    expect(await enLista(propia.id)).toBe(true);
+    r = await admin.api('POST', `cotizaciones/${llevada.id}/partidas`, { version: llevada.version, ...llevar });
+    expect(((await r.json()) as Act).partidas).toHaveLength(4);
+    expect(await enLista(propia.id)).toBe(false);
+
     const planos = await admin.json<{ id: string; nombre: string }[]>('planos');
     const planoId = planos.find((p) => p.nombre === 'muros.pdf')!.id;
     c = (await (await nueva({ areas: ['100', '100'], planoId })).json()) as Act;

@@ -25,7 +25,7 @@ import { abrirDialogo, DialogoProyecto } from './dialogos-comercial';
       <mat-label>Buscar por proyecto, cliente o ubicación</mat-label>
       <input matInput type="search" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" />
     </mat-form-field>
-    <div class="panel mt-4 overflow-x-auto">
+    <div class="panel mt-4 overflow-x-auto overflow-y-hidden">
       <table class="tabla">
         <thead>
           <tr>

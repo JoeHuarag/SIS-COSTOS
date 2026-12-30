@@ -234,6 +234,8 @@ export class CotizacionesServicio {
   crear(s: SesionActiva, dto: CrearCotizacionDto) {
     const porActividades = !!dto.porActividades;
     exigirArea(porActividades, dto.areas);
+    if (dto.catalogoIds && !porActividades)
+      throw new BadRequestException('Solo una cotización por actividades empieza con partidas elegidas');
     return this.bd.con(s, async (tx) => {
       const proyecto = await tx.proyecto.findUnique({ where: { id: dto.proyectoId } });
       if (!proyecto) throw new NotFoundException('El proyecto no existe');
@@ -296,6 +298,8 @@ export class CotizacionesServicio {
         ),
       });
       if (dto.planoId) await this.medirConPlano(tx, s, id, true);
+      if (dto.catalogoIds)
+        await this.traerDelCatalogo(tx, s, await this.obtener(tx, id), dto.catalogoIds, dto.quitarDeLista);
       return this.cerrar(tx, s, id, 'cotizacion.crear', null);
     });
   }
@@ -581,28 +585,39 @@ export class CotizacionesServicio {
     return this.cerrar(tx, s, nuevoId, accion, null, { origen: numero(origen) });
   }
 
+  /** Copia partidas del catálogo con su APU y, si el plano las mide, con su metrado. */
+  private async traerDelCatalogo(tx: Tx, s: SesionActiva, c: Completa, ids: string[], quitarDeLista = false) {
+    if (quitarDeLista && !s.permisos.includes('catalogo.editar'))
+      throw new ForbiddenException('No puede cambiar la lista de APU');
+    const elegidas = await leerCatalogo(tx, { id: { in: ids } });
+    if (elegidas.length !== ids.length) throw new NotFoundException('Una partida no existe en el catálogo');
+    const metrados = c.plano ? cantidadesDe(c.plano).metrados : {};
+    const yaEstan = new Set(c.partidas.filter((p) => p.incluida).map((p) => p.origenId));
+    let orden = Math.max(-1, ...c.partidas.map((p) => p.orden)) + 1;
+    for (const p of elegidas) {
+      const seccionId = await this.seccionPara(tx, s, c, p.especialidadId);
+      await tx.cotizacionPartida.create({
+        data: {
+          ...this.copiar(s, c.id, seccionId, p, orden++, true),
+          // Repetida es para separar el metrado: con el del plano o el estimado contaría dos veces.
+          ...(yaEstan.has(p.id)
+            ? { metodo: null, cantidadBase: null, origenPlano: null }
+            : { metradoPlano: metrados[p.metradoPlano as MetradoPlano] ?? null }),
+        },
+      });
+    }
+    if (!quitarDeLista) return;
+    await tx.partida.updateMany({ where: { id: { in: ids } }, data: { enLista: false } });
+    for (const { id, nombre } of elegidas)
+      await auditar(tx, s, { accion: 'partida.quitar', entidad: 'partida', entidadId: id, nuevo: { nombre } });
+  }
+
   agregar(s: SesionActiva, id: string, dto: AgregarPartidaDto) {
     return this.bd.con(s, async (tx) => {
       const anterior = await this.abrir(tx, id, dto.version);
-      let orden = Math.max(-1, ...anterior.partidas.map((p) => p.orden)) + 1;
+      const orden = Math.max(-1, ...anterior.partidas.map((p) => p.orden)) + 1;
       if (dto.catalogoIds) {
-        const elegidas = await leerCatalogo(tx, { id: { in: dto.catalogoIds } });
-        if (elegidas.length !== dto.catalogoIds.length)
-          throw new NotFoundException('Una partida no existe en el catálogo');
-        const metrados = anterior.plano ? cantidadesDe(anterior.plano).metrados : {};
-        const yaEstan = new Set(anterior.partidas.filter((p) => p.incluida).map((p) => p.origenId));
-        for (const p of elegidas) {
-          const seccionId = await this.seccionPara(tx, s, anterior, p.especialidadId);
-          await tx.cotizacionPartida.create({
-            data: {
-              ...this.copiar(s, id, seccionId, p, orden++, true),
-              // Repetida es para separar el metrado: con el del plano o el estimado contaría dos veces.
-              ...(yaEstan.has(p.id)
-                ? { metodo: null, cantidadBase: null, origenPlano: null }
-                : { metradoPlano: metrados[p.metradoPlano as MetradoPlano] ?? null }),
-            },
-          });
-        }
+        await this.traerDelCatalogo(tx, s, anterior, dto.catalogoIds, dto.quitarDeLista);
       } else {
         const seccion = anterior.secciones.find((x) => x.id === dto.seccionId);
         if (!seccion) throw new NotFoundException('La especialidad no pertenece a esta cotización');
