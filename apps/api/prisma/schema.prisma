@@ -228,8 +228,6 @@ model Partida {
   rendimiento    Decimal?       @db.Decimal(14, 4)
   /// Nulo: usa la jornada de la empresa.
   horasJornada   Int?           @map("horas_jornada") @db.SmallInt
-  /// Cuántas cuadrillas básicas suman la cuadrilla y el rendimiento guardados. No entra al cálculo.
-  cuadrillas     Int            @default(1) @db.SmallInt
   /// Estimación por área: cantidad para una vivienda de 2 pisos de 95 m².
   metodo         MetodoMetrado?
   cantidadBase   Decimal?       @map("cantidad_base") @db.Decimal(14, 4)

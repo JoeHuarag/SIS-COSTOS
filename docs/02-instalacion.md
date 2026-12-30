@@ -76,9 +76,7 @@ El *Metrado* del pie sirve para probar cuánto costaría y cuántos días tomar�
 
 El desperdicio aumenta el consumo. La *Jornada* se elige en cada partida, de 1 a 8 horas; las que no se tocan usan la de *Empresa*. El rendimiento es lo que se avanza en esa jornada: al cambiarla en una partida se ajusta solo, en proporción, y puede corregirlo.
 
-*Cuadrillas* indica cuántas cuadrillas iguales trabajan a la vez. Con *Cuadrillas* en 1, escriba la cuadrilla básica y lo que avanza en un día, por ejemplo 1 operario y 1 peón, 30 m². Al elegir 5 pasan a 5 operarios, 5 peones y 150 m² por día: la obra dura menos y el costo por unidad se mantiene. Los equipos por hora también se multiplican.
-
-El rendimiento también se despeja: rendimiento = cuadrilla × jornada ÷ horas-hombre.
+El rendimiento se calcula solo: rendimiento = cuadrilla × jornada ÷ horas-hombre.
 
 - **Si tiene las horas-hombre de una tabla:** escriba la cuadrilla y luego las horas en *Cantidad*. El rendimiento sale solo, y las horas de los demás trabajadores se recalculan con él.
 - **Si cambia el personal:** se mantiene el total de horas-hombre por unidad y sube o baja el rendimiento. De 1 operario y 1 peón a 5 y 5, 30 m² pasan a 150 m². Cambiar un equipo no altera el rendimiento.

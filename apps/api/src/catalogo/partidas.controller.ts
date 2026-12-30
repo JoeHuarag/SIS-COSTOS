@@ -63,8 +63,6 @@ export class CrearPartidaDto {
   @VacioANulo() @IsOptional() @EsDecimal(10, 4) rendimiento?: string | null;
   /** Vacío: la jornada de la empresa. */
   @IsOptional() @IsInt() @Min(1) @Max(8) horasJornada?: number | null;
-  /** Solo informa: las líneas y el rendimiento ya llegan multiplicados. */
-  @IsOptional() @IsInt() @Min(1) @Max(20) cuadrillas?: number;
   @IsOptional() @IsIn(METODOS_METRADO) metodo?: MetodoMetrado | null;
   @VacioANulo() @IsOptional() @EsDecimal(10, 4) cantidadBase?: string | null;
   @IsOptional() @IsIn(METRADOS_PLANO) metradoPlano?: MetradoPlano | null;
@@ -236,7 +234,6 @@ export class PartidasServicio {
       unidad: p.unidad.codigo,
       rendimiento: p.rendimiento,
       horasJornada: p.horasJornada ?? jornada,
-      cuadrillas: p.cuadrillas,
       metodo: p.metodo,
       cantidadBase: p.cantidadBase,
       metradoPlano: p.metradoPlano,

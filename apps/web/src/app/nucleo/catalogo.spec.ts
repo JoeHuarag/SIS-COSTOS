@@ -50,7 +50,7 @@ describe('cuatroDecimales', () => {
 });
 
 describe('enProporcion', () => {
-  it('sigue a la jornada y a las cuadrillas', () => {
+  it('es una regla de tres', () => {
     expect(enProporcion('9', 8, 4)).toBe('4.5');
     expect(enProporcion('10', 8, 3)).toBe('3.75');
     expect(enProporcion('30', 1, 5)).toBe('150');

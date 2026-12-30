@@ -72,7 +72,6 @@ export interface PartidaDetalle extends PartidaResumen {
   /** La propia de la partida o, si no tiene, la de la empresa. */
   horasJornada: string;
   jornadaEmpresa: string;
-  cuadrillas: number;
   porTipo: ResultadoApu['porTipo'];
   lineas: LineaPartida[];
 }
