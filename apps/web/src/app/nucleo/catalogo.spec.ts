@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agrupar, coincide, cuatroDecimales, enArbol, enProporcion, type Especialidad, importe } from './catalogo';
+import { agrupar, coincide, cuatroDecimales, despejarRendimiento, enArbol, enProporcion, type Especialidad, importe, personal } from './catalogo';
 
 describe('importe', () => {
   it.each([
@@ -59,5 +59,31 @@ describe('enProporcion', () => {
   it('sin un valor válido no escribe nada', () => {
     expect(enProporcion('', 8, 4)).toBe('');
     expect(enProporcion('9', 0, 4)).toBe('9');
+  });
+});
+
+describe('despejarRendimiento', () => {
+  it('es cuadrilla por jornada entre horas-hombre', () => {
+    expect(despejarRendimiento(1, 8, 0.8889)).toBe('9');
+    expect(despejarRendimiento(10, 8, 0.5333)).toBe('150');
+    expect(despejarRendimiento(1, 8, 3.2)).toBe('2.5');
+    expect(despejarRendimiento(1, 8, 0.0133)).toBe('600');
+  });
+  it('sin horas o sin cuadrilla no hay rendimiento', () => {
+    expect(despejarRendimiento(1, 8, 0)).toBe('');
+    expect(despejarRendimiento(0, 8, 1)).toBe('');
+  });
+});
+
+describe('personal', () => {
+  it('suma solo la mano de obra por cuadrilla', () => {
+    expect(
+      personal([
+        { tipo: 'MANO_OBRA', modo: 'CUADRILLA', valor: '1' },
+        { tipo: 'MANO_OBRA', modo: 'CUADRILLA', valor: '0.5' },
+        { tipo: 'MANO_OBRA', modo: 'CANTIDAD', valor: '3' },
+        { tipo: 'EQUIPO', modo: 'CUADRILLA', valor: '1' },
+      ]),
+    ).toBe(1.5);
   });
 });

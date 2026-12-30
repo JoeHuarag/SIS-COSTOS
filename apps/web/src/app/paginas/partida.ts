@@ -23,6 +23,7 @@ import {
   agrupar,
   coincide,
   cuatroDecimales,
+  despejarRendimiento,
   enArbol,
   enProporcion,
   type Especialidad,
@@ -32,6 +33,7 @@ import {
   NOMBRE_METRADO_PLANO,
   NOMBRE_TIPO,
   normalizarDecimal,
+  personal,
   type PartidaDetalle,
   type PartidaResumen,
   type Recurso,
@@ -412,6 +414,7 @@ const GRUPOS: { nombre: string; tipos: TipoRecurso[] }[] = [
                           [disabled]="!editable"
                           [attr.aria-label]="'Cuadrilla de ' + l.nombre"
                           [ngModel]="l.modo === 'CUADRILLA' ? l.valor : ''"
+                          (focus)="entrarCuadrilla()"
                           (ngModelChange)="cambiarCuadrilla(l.i, $event)"
                           (keydown.enter)="siguiente($event)"
                         />
@@ -432,7 +435,19 @@ const GRUPOS: { nombre: string; tipos: TipoRecurso[] }[] = [
                       }
                     </td>
                     <td class="py-1! text-right tabular-nums">
-                      @if (l.modo === 'CUADRILLA') {
+                      @if (l.modo === 'CUADRILLA' && l.tipo === 'MANO_OBRA' && !+l.desperdicio) {
+                        <input
+                          #horasHombreDe
+                          class="celda w-28 text-right"
+                          inputmode="decimal"
+                          title="Rendimiento = cuadrilla × jornada ÷ esta cantidad"
+                          [disabled]="!editable"
+                          [attr.aria-label]="'Horas de ' + l.nombre"
+                          [value]="cuatroDecimales(l.cantidad)"
+                          (change)="cambiarHoras(l, horasHombreDe, l.cantidad)"
+                          (keydown.enter)="siguiente($event)"
+                        />
+                      } @else if (l.modo === 'CUADRILLA') {
                         <span class="pr-[9px]">{{ cuatroDecimales(l.cantidad) }}</span>
                       } @else {
                         <input
@@ -611,6 +626,9 @@ export class PartidaPagina implements ConCambios {
   private readonly jornadaEmpresa = signal('8');
   /** Lo último escrito a mano: ir y volver de jornada o de cuadrillas no acumula redondeos. */
   private escrito = VACIO;
+  private horasHombre = 0;
+  /** Cómo estaba todo al entrar a una celda de cuadrilla, para calcular mientras se escribe. */
+  private alEntrar = { borrador: VACIO, horasHombre: 0 };
   protected readonly cuadrillas = Array.from({ length: 20 }, (_, i) => i + 1);
   /** De 1 a 8 horas, más la de la empresa si es distinta. */
   protected readonly horas = computed(() => [
@@ -723,7 +741,7 @@ export class PartidaPagina implements ConCambios {
           }
         : { ...VACIO, jornada: this.jornadaEmpresa() },
     );
-    this.escrito = this.borrador();
+    this.anclar();
     this.sucio.set(false);
     this.ubicar();
   }
@@ -764,12 +782,48 @@ export class PartidaPagina implements ConCambios {
   protected conCuadrilla(l: LineaPartida) {
     return l.modo === 'CUADRILLA' || (l.modo === 'CANTIDAD' && ['hh', 'hm', 'h'].includes(l.unidad));
   }
-  /** Con la cuadrilla vacía, la cantidad se escribe a mano. */
+  /** Fija las horas-hombre por unidad que resultan de lo escrito: de ellas se despeja el rendimiento. */
+  private anclar() {
+    const b = this.borrador();
+    this.escrito = b;
+    this.horasHombre = (personal(b.lineas) * Number(b.jornada)) / Number(b.rendimiento) || 0;
+  }
+  protected entrarCuadrilla() {
+    this.alEntrar = { borrador: this.borrador(), horasHombre: this.horasHombre };
+  }
+  /**
+   * Con la cuadrilla vacía, la cantidad se escribe a mano. Al cambiar el personal se mantienen las
+   * horas-hombre por unidad y se despeja el rendimiento; un trabajador nuevo suma horas y no lo cambia.
+   */
   protected cambiarCuadrilla(i: number, texto: string) {
     const valor = normalizarDecimal(texto);
+    const { borrador: antes, horasHombre } = this.alEntrar;
+    const previa = antes.lineas[i];
     this.cambiarLinea(i, { modo: valor ? 'CUADRILLA' : 'CANTIDAD', valor });
-    this.escrito = this.borrador();
+    if (previa?.tipo !== 'MANO_OBRA') {
+      this.escrito = this.borrador();
+      return;
+    }
+    let rendimiento = antes.rendimiento;
+    const jornada = Number(antes.jornada);
+    const cambia = previa.modo === 'CUADRILLA' && Number(previa.valor) > 0 && Number(valor) > 0;
+    if (cambia && horasHombre)
+      rendimiento = this.exacto((personal(this.borrador().lineas) * jornada) / horasHombre);
+    else if (!Number(rendimiento) && previa.modo === 'CANTIDAD')
+      rendimiento = despejarRendimiento(Number(valor), jornada, Number(previa.valor));
+    this.cambiar({ rendimiento });
+    this.anclar();
+    // Sin el redondeo del rendimiento: varios cambios seguidos no acumulan error.
+    if (cambia && horasHombre) this.horasHombre = horasHombre;
   }
+  /** Escribir las horas-hombre de una tabla despeja el rendimiento. */
+  protected cambiarHoras(l: LineaPartida, campo: HTMLInputElement, cantidad: string) {
+    const horas = Number(normalizarDecimal(campo.value));
+    const rendimiento = despejarRendimiento(Number(l.valor), Number(this.borrador().jornada), horas);
+    if (rendimiento && horas !== Number(cantidad)) this.cambiarRendimiento(rendimiento);
+    else campo.value = cuatroDecimales(cantidad);
+  }
+  private exacto = (r: number) => (Number.isFinite(r) && r > 0 ? String(Number(r.toFixed(4))) : '');
 
   protected cambiar(c: Partial<Borrador>) {
     this.borrador.update((b) => ({ ...b, ...c }));
@@ -780,6 +834,7 @@ export class PartidaPagina implements ConCambios {
   }
   protected quitar(i: number) {
     this.cambiar({ lineas: this.borrador().lineas.filter((_, k) => k !== i) });
+    this.anclar();
   }
   protected agregar(r: Recurso) {
     const modo = r.unidad.codigo === '%' ? 'PORCENTAJE_MO' : 'CANTIDAD';
@@ -804,7 +859,7 @@ export class PartidaPagina implements ConCambios {
 
   protected cambiarRendimiento(rendimiento: string) {
     this.cambiar({ rendimiento });
-    this.escrito = this.borrador();
+    this.anclar();
   }
   /** Más horas o más cuadrillas completas avanzan en proporción: el costo por unidad se mantiene. */
   protected escalar(c: Partial<Pick<Borrador, 'jornada' | 'cuadrillas'>>) {

@@ -127,6 +127,27 @@ export function cuatroDecimales(v: string): string {
   return `${entero || '0'}.${decimales.padEnd(4, '0')}`;
 }
 
+/**
+ * Rendimiento = cuadrilla × jornada ÷ horas-hombre por unidad.
+ * Las horas llegan con 4 decimales: de los rendimientos que las dan, elige el más redondo (0.8889 → 9).
+ */
+export function despejarRendimiento(cuadrilla: number, jornada: number, horas: number): string {
+  const exacto = (cuadrilla * jornada) / horas;
+  if (!Number.isFinite(exacto) || exacto <= 0) return '';
+  for (const paso of [100, 10, 1, 0.1, 0.01, 0.001]) {
+    const r = Number((Math.round(exacto / paso) * paso).toFixed(3));
+    if (r > 0 && Math.abs((cuadrilla * jornada) / r - horas) < 0.00005) return String(r);
+  }
+  return String(Number(exacto.toFixed(4)));
+}
+
+/** Trabajadores de la cuadrilla. Los equipos no cuentan: no aportan horas-hombre. */
+export const personal = (lineas: Pick<LineaPartida, 'tipo' | 'modo' | 'valor'>[]) =>
+  lineas.reduce(
+    (t, l) => t + (l.tipo === 'MANO_OBRA' && l.modo === 'CUADRILLA' ? Number(l.valor) || 0 : 0),
+    0,
+  );
+
 /** Regla de tres, hasta 4 decimales. Un valor vacío o inválido queda como está. */
 export function enProporcion(valor: string, de: number, a: number): string {
   const r = (Number(valor) * a) / de;
