@@ -21,6 +21,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Api, type Empresa, Sesion } from '../nucleo/api';
 import {
   agrupar,
+  ajustarRendimiento,
   coincide,
   cuatroDecimales,
   enArbol,
@@ -326,7 +327,7 @@ const GRUPOS: { nombre: string; tipos: TipoRecurso[] }[] = [
                 inputmode="decimal"
                 [disabled]="!editable"
                 [ngModel]="b.rendimiento"
-                (ngModelChange)="cambiar({ rendimiento: normalizar($event) })"
+                (ngModelChange)="cambiarRendimiento(normalizar($event))"
               />
               {{ unidadActual() || 'unidades' }} / día
             </label>
@@ -337,7 +338,7 @@ const GRUPOS: { nombre: string; tipos: TipoRecurso[] }[] = [
                 name="jornada"
                 [disabled]="!editable"
                 [ngModel]="b.jornada"
-                (ngModelChange)="cambiar({ jornada: $event })"
+                (ngModelChange)="cambiarJornada($event)"
               >
                 @for (h of horas(); track h) {
                   <option [value]="h">{{ h }} h</option>
@@ -589,6 +590,8 @@ export class PartidaPagina implements ConCambios {
   protected readonly unidades = signal<Unidad[]>([]);
   private readonly recursos = signal<Recurso[]>([]);
   private readonly jornadaEmpresa = signal('8');
+  /** Último rendimiento escrito y su jornada: ir y volver de horas no acumula redondeos. */
+  private escrito = { rendimiento: '', jornada: '8' };
   /** De 1 a 8 horas, más la de la empresa si es distinta. */
   protected readonly horas = computed(() => [
     ...new Set(['1', '2', '3', '4', '5', '6', '7', '8', this.jornadaEmpresa()]),
@@ -699,6 +702,8 @@ export class PartidaPagina implements ConCambios {
           }
         : { ...VACIO, jornada: this.jornadaEmpresa() },
     );
+    const { rendimiento, jornada } = this.borrador();
+    this.escrito = { rendimiento, jornada };
     this.sucio.set(false);
     this.ubicar();
   }
@@ -774,6 +779,16 @@ export class PartidaPagina implements ConCambios {
     const otra = celdas[celdas.indexOf(e.target as HTMLInputElement) + 1];
     otra?.focus();
     otra?.select();
+  }
+
+  protected cambiarRendimiento(rendimiento: string) {
+    this.escrito = { rendimiento, jornada: this.borrador().jornada };
+    this.cambiar({ rendimiento });
+  }
+  /** La misma cuadrilla avanza menos en menos horas: el costo por unidad se mantiene. */
+  protected cambiarJornada(jornada: string) {
+    const { rendimiento, jornada: horas } = this.escrito;
+    this.cambiar({ jornada, rendimiento: ajustarRendimiento(rendimiento, horas, jornada) });
   }
 
   protected async guardar() {

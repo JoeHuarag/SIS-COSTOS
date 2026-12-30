@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agrupar, coincide, cuatroDecimales, enArbol, type Especialidad, importe } from './catalogo';
+import { agrupar, ajustarRendimiento, coincide, cuatroDecimales, enArbol, type Especialidad, importe } from './catalogo';
 
 describe('importe', () => {
   it.each([
@@ -47,4 +47,16 @@ describe('cuatroDecimales', () => {
     ['0.05', '0.0500'],
     ['0.026667', '0.026667'],
   ])('%s → %s', (a, b) => expect(cuatroDecimales(a)).toBe(b));
+});
+
+describe('ajustarRendimiento', () => {
+  it('sigue a la jornada en proporción', () => {
+    expect(ajustarRendimiento('9', '8', '4')).toBe('4.5');
+    expect(ajustarRendimiento('10', '8', '3')).toBe('3.75');
+    expect(ajustarRendimiento('4.5', '4', '8')).toBe('9');
+  });
+  it('sin rendimiento no escribe nada', () => {
+    expect(ajustarRendimiento('', '8', '4')).toBe('');
+    expect(ajustarRendimiento('9', '0', '4')).toBe('9');
+  });
 });

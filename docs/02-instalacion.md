@@ -74,7 +74,7 @@ El análisis agrupa los insumos en mano de obra, materiales, equipos, transporte
 
 El *Metrado* del pie sirve para probar cuánto costaría y cuántos días tomaría. No se guarda.
 
-El desperdicio aumenta el consumo. La *Jornada* se elige en cada partida, de 1 a 8 horas; las que no se tocan usan la de *Empresa*. El rendimiento es lo que se avanza en esa jornada: si la acorta, revise también el rendimiento.
+El desperdicio aumenta el consumo. La *Jornada* se elige en cada partida, de 1 a 8 horas; las que no se tocan usan la de *Empresa*. El rendimiento es lo que se avanza en esa jornada: al cambiarla en una partida se ajusta solo, en proporción, y puede corregirlo. Al cambiar la cuadrilla no se ajusta: escríbalo según lo que avance ese equipo.
 
 ## Cotizaciones
 

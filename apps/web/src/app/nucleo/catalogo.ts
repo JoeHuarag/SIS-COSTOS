@@ -126,6 +126,12 @@ export function cuatroDecimales(v: string): string {
   return `${entero || '0'}.${decimales.padEnd(4, '0')}`;
 }
 
+/** Lo que avanza la misma cuadrilla si trabaja otras horas: en proporción, hasta 4 decimales. */
+export function ajustarRendimiento(rendimiento: string, horas: string, nuevas: string): string {
+  const r = (Number(rendimiento) * Number(nuevas)) / Number(horas);
+  return Number.isFinite(r) && r > 0 ? String(Number(r.toFixed(4))) : rendimiento;
+}
+
 /** Quien usa la coma del teclado numérico no debe recibir un error. */
 export const normalizarDecimal = (v: string) => v.trim().replace(',', '.');
 
