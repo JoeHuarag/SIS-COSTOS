@@ -19,6 +19,7 @@ const NOMBRES: Record<string, string> = {
   activo: 'Activo',
   dobleFactor: 'Doble factor',
   horasJornada: 'Horas por jornada',
+  cuadrillas: 'Cuadrillas',
   tipo: 'Tipo',
   especialidad: 'Especialidad',
   especificacion: 'Especificación',

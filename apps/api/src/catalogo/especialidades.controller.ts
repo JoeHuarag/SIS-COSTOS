@@ -162,6 +162,7 @@ export class EspecialidadesServicio {
           unidadId: p.unidadId,
           rendimiento: p.rendimiento,
           horasJornada: p.horasJornada,
+          cuadrillas: p.cuadrillas,
           metodo: p.metodo,
           cantidadBase: p.cantidadBase,
           metradoPlano: p.metradoPlano,

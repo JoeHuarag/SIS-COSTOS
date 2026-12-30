@@ -74,7 +74,9 @@ El análisis agrupa los insumos en mano de obra, materiales, equipos, transporte
 
 El *Metrado* del pie sirve para probar cuánto costaría y cuántos días tomaría. No se guarda.
 
-El desperdicio aumenta el consumo. La *Jornada* se elige en cada partida, de 1 a 8 horas; las que no se tocan usan la de *Empresa*. El rendimiento es lo que se avanza en esa jornada: al cambiarla en una partida se ajusta solo, en proporción, y puede corregirlo. Al cambiar la cuadrilla no se ajusta: escríbalo según lo que avance ese equipo.
+El desperdicio aumenta el consumo. La *Jornada* se elige en cada partida, de 1 a 8 horas; las que no se tocan usan la de *Empresa*. El rendimiento es lo que se avanza en esa jornada: al cambiarla en una partida se ajusta solo, en proporción, y puede corregirlo.
+
+*Cuadrillas* indica cuántas cuadrillas iguales trabajan a la vez. Con *Cuadrillas* en 1, escriba la cuadrilla básica y lo que avanza en un día, por ejemplo 1 operario y 1 peón, 30 m². Al elegir 5 pasan a 5 operarios, 5 peones y 150 m² por día: la obra dura menos y el costo por unidad se mantiene. Los equipos por hora también se multiplican. Si cambia un solo número de la columna *Cuadrilla*, el rendimiento no se ajusta: escríbalo según lo que avance ese equipo.
 
 ## Cotizaciones
 

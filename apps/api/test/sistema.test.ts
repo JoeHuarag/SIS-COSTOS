@@ -349,6 +349,15 @@ describe('catálogo', () => {
     for (const malo of [0, 9, 1.5, '4']) expect((await con(malo)).status).toBe(400);
   });
 
+  it('recuerda cuántas cuadrillas son, sin multiplicarlas de nuevo', async () => {
+    const mo = await nuevoRecurso({ nombre: `Oficial ${sufijo}`, tipo: 'MANO_OBRA', precio: '20' });
+    const con = (valor: string, rendimiento: string, cuadrillas?: unknown) =>
+      admin.api('POST', 'partidas', cuerpo([{ recursoId: mo.id, modo: 'CUADRILLA', valor, desperdicio: '0' }], { rendimiento, cuadrillas }));
+    expect(await (await con('1', '10')).json()).toMatchObject({ precioUnitario: '16.00', cuadrillas: 1 });
+    expect(await (await con('5', '50', 5)).json()).toMatchObject({ precioUnitario: '16.00', cuadrillas: 5 });
+    for (const malo of [0, 21, 1.5, '4']) expect((await con('1', '10', malo)).status).toBe(400);
+  });
+
   it('no acepta importes enviados por el navegador', async () => {
     const r = await admin.api('POST', 'partidas', cuerpo([], { precioUnitario: '1' }));
     expect(r.status).toBe(400);

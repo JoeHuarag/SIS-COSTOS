@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agrupar, ajustarRendimiento, coincide, cuatroDecimales, enArbol, type Especialidad, importe } from './catalogo';
+import { agrupar, coincide, cuatroDecimales, enArbol, enProporcion, type Especialidad, importe } from './catalogo';
 
 describe('importe', () => {
   it.each([
@@ -49,14 +49,15 @@ describe('cuatroDecimales', () => {
   ])('%s → %s', (a, b) => expect(cuatroDecimales(a)).toBe(b));
 });
 
-describe('ajustarRendimiento', () => {
-  it('sigue a la jornada en proporción', () => {
-    expect(ajustarRendimiento('9', '8', '4')).toBe('4.5');
-    expect(ajustarRendimiento('10', '8', '3')).toBe('3.75');
-    expect(ajustarRendimiento('4.5', '4', '8')).toBe('9');
+describe('enProporcion', () => {
+  it('sigue a la jornada y a las cuadrillas', () => {
+    expect(enProporcion('9', 8, 4)).toBe('4.5');
+    expect(enProporcion('10', 8, 3)).toBe('3.75');
+    expect(enProporcion('30', 1, 5)).toBe('150');
+    expect(enProporcion('2.5', 5, 1)).toBe('0.5');
   });
-  it('sin rendimiento no escribe nada', () => {
-    expect(ajustarRendimiento('', '8', '4')).toBe('');
-    expect(ajustarRendimiento('9', '0', '4')).toBe('9');
+  it('sin un valor válido no escribe nada', () => {
+    expect(enProporcion('', 8, 4)).toBe('');
+    expect(enProporcion('9', 0, 4)).toBe('9');
   });
 });

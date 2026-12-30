@@ -21,10 +21,10 @@ import { Router, RouterLink } from '@angular/router';
 import { Api, type Empresa, Sesion } from '../nucleo/api';
 import {
   agrupar,
-  ajustarRendimiento,
   coincide,
   cuatroDecimales,
   enArbol,
+  enProporcion,
   type Especialidad,
   importe,
   type LineaPartida,
@@ -47,6 +47,7 @@ interface Borrador {
   especificacion: string;
   rendimiento: string;
   jornada: string;
+  cuadrillas: number;
   metodo: MetodoMetrado | null;
   metradoPlano: MetradoPlano | null;
   cantidadBase: string;
@@ -64,6 +65,7 @@ const VACIO: Borrador = {
   especificacion: '',
   rendimiento: '',
   jornada: '8',
+  cuadrillas: 1,
   metodo: null,
   metradoPlano: null,
   cantidadBase: '',
@@ -338,10 +340,27 @@ const GRUPOS: { nombre: string; tipos: TipoRecurso[] }[] = [
                 name="jornada"
                 [disabled]="!editable"
                 [ngModel]="b.jornada"
-                (ngModelChange)="cambiarJornada($event)"
+                (ngModelChange)="escalar({ jornada: $event })"
               >
                 @for (h of horas(); track h) {
                   <option [value]="h">{{ h }} h</option>
+                }
+              </select>
+            </label>
+            <label
+              class="flex items-center gap-2"
+              title="Multiplica a la vez el personal, los equipos por hora y el rendimiento"
+            >
+              Cuadrillas
+              <select
+                class="celda"
+                name="cuadrillas"
+                [disabled]="!editable"
+                [ngModel]="b.cuadrillas"
+                (ngModelChange)="escalar({ cuadrillas: $event })"
+              >
+                @for (n of cuadrillas; track n) {
+                  <option [ngValue]="n">{{ n }}</option>
                 }
               </select>
             </label>
@@ -590,8 +609,9 @@ export class PartidaPagina implements ConCambios {
   protected readonly unidades = signal<Unidad[]>([]);
   private readonly recursos = signal<Recurso[]>([]);
   private readonly jornadaEmpresa = signal('8');
-  /** Último rendimiento escrito y su jornada: ir y volver de horas no acumula redondeos. */
-  private escrito = { rendimiento: '', jornada: '8' };
+  /** Lo último escrito a mano: ir y volver de jornada o de cuadrillas no acumula redondeos. */
+  private escrito = VACIO;
+  protected readonly cuadrillas = Array.from({ length: 20 }, (_, i) => i + 1);
   /** De 1 a 8 horas, más la de la empresa si es distinta. */
   protected readonly horas = computed(() => [
     ...new Set(['1', '2', '3', '4', '5', '6', '7', '8', this.jornadaEmpresa()]),
@@ -692,6 +712,7 @@ export class PartidaPagina implements ConCambios {
             especificacion: p.especificacion ?? '',
             rendimiento: p.rendimiento ?? '',
             jornada: p.horasJornada,
+            cuadrillas: p.cuadrillas,
             metodo: p.metodo,
             metradoPlano: p.metradoPlano,
             cantidadBase: p.cantidadBase ?? '',
@@ -702,8 +723,7 @@ export class PartidaPagina implements ConCambios {
           }
         : { ...VACIO, jornada: this.jornadaEmpresa() },
     );
-    const { rendimiento, jornada } = this.borrador();
-    this.escrito = { rendimiento, jornada };
+    this.escrito = this.borrador();
     this.sucio.set(false);
     this.ubicar();
   }
@@ -748,6 +768,7 @@ export class PartidaPagina implements ConCambios {
   protected cambiarCuadrilla(i: number, texto: string) {
     const valor = normalizarDecimal(texto);
     this.cambiarLinea(i, { modo: valor ? 'CUADRILLA' : 'CANTIDAD', valor });
+    this.escrito = this.borrador();
   }
 
   protected cambiar(c: Partial<Borrador>) {
@@ -782,13 +803,28 @@ export class PartidaPagina implements ConCambios {
   }
 
   protected cambiarRendimiento(rendimiento: string) {
-    this.escrito = { rendimiento, jornada: this.borrador().jornada };
     this.cambiar({ rendimiento });
+    this.escrito = this.borrador();
   }
-  /** La misma cuadrilla avanza menos en menos horas: el costo por unidad se mantiene. */
-  protected cambiarJornada(jornada: string) {
-    const { rendimiento, jornada: horas } = this.escrito;
-    this.cambiar({ jornada, rendimiento: ajustarRendimiento(rendimiento, horas, jornada) });
+  /** Más horas o más cuadrillas completas avanzan en proporción: el costo por unidad se mantiene. */
+  protected escalar(c: Partial<Pick<Borrador, 'jornada' | 'cuadrillas'>>) {
+    const { jornada, cuadrillas, lineas } = { ...this.borrador(), ...c };
+    const antes = this.escrito;
+    this.cambiar({
+      jornada,
+      cuadrillas,
+      rendimiento: enProporcion(
+        antes.rendimiento,
+        Number(antes.jornada) * antes.cuadrillas,
+        Number(jornada) * cuadrillas,
+      ),
+      lineas: lineas.map((l) => {
+        const base = antes.lineas.find((x) => x.recursoId === l.recursoId);
+        return l.modo === 'CUADRILLA' && base && cuadrillas !== this.borrador().cuadrillas
+          ? { ...l, valor: enProporcion(base.valor, antes.cuadrillas, cuadrillas) }
+          : l;
+      }),
+    });
   }
 
   protected async guardar() {
