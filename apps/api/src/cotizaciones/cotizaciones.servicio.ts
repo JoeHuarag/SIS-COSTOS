@@ -444,6 +444,27 @@ export class CotizacionesServicio {
     });
   }
 
+  /** Borradores y anuladas. Una aprobada se conserva siempre. */
+  async eliminar(s: SesionActiva, id: string, version: number) {
+    await this.bd.con(s, async (tx) => {
+      const c = await this.obtener(tx, id);
+      if (c.estado === 'APROBADA') throw new ConflictException('Una cotización aprobada no se puede eliminar');
+      exigirVersion(
+        await tx.cotizacion.updateMany({ where: { id, version }, data: { version: { increment: 1 } } }),
+      );
+      await tx.cotizacionPartida.deleteMany({ where: { cotizacionId: id } });
+      await tx.cotizacionSeccion.updateMany({ where: { cotizacionId: id }, data: { padreId: null } });
+      await tx.cotizacionSeccion.deleteMany({ where: { cotizacionId: id } });
+      await tx.cotizacion.delete({ where: { id } });
+      await auditar(tx, s, {
+        accion: 'cotizacion.eliminar',
+        entidad: 'cotizacion',
+        entidadId: id,
+        anterior: { numero: numero(c), proyecto: c.proyecto.nombre },
+      });
+    });
+  }
+
   aprobar(s: SesionActiva, id: string, { version, aceptaSimulados }: AprobarDto) {
     return this.bd.con(s, async (tx) => {
       const c = await this.abrir(tx, id, version);

@@ -65,7 +65,7 @@ import { nuevaCotizacion } from './dialogo-nueva-cotizacion';
               </td>
               <td class="whitespace-nowrap">{{ p.creadoEn | date: 'dd/MM/yyyy' }}</td>
               <td class="py-0! text-right">
-                @if (editable && !p.cotizaciones.length) {
+                @if (editable) {
                   <button mat-icon-button [attr.aria-label]="'Eliminar ' + p.nombre" (click)="eliminar(p)">
                     <mat-icon>delete</mat-icon>
                   </button>
@@ -126,12 +126,20 @@ export class Planos {
   }
 
   protected async eliminar(p: PlanoResumen) {
-    if (!confirm(`¿Eliminar el plano ${p.nombre} y sus medidas? No se puede deshacer.`)) return;
+    const numeros = (l: PlanoResumen['cotizaciones']) => l.map((c) => c.numero).join(', ');
+    const aprobadas = p.cotizaciones.filter((c) => c.estado === 'APROBADA');
+    if (aprobadas.length)
+      return this.api.avisar(`No se puede eliminar: lo usa ${numeros(aprobadas)}, ya aprobada`);
+    const aviso = p.cotizaciones.length
+      ? `\n\n${numeros(p.cotizaciones)} conserva sus áreas y metrados, pero ya no podrá traerlos otra vez del plano.`
+      : '';
+    if (!confirm(`¿Eliminar el plano ${p.nombre} y sus medidas? No se puede deshacer.${aviso}`)) return;
     try {
       await this.api.enviar('DELETE', `planos/${p.id}`);
-      await this.cargar();
+      this.api.avisar('Plano eliminado');
     } catch (e) {
       this.api.avisarError(e);
     }
+    await this.cargar();
   }
 }

@@ -53,6 +53,9 @@ const POR_PAGINA = 10;
               <th class="text-right!">Total con IGV S/</th>
             }
             <th>Actualizada</th>
+            @if (editable) {
+              <th><span class="sr-only">Acciones</span></th>
+            }
           </tr>
         </thead>
         <tbody>
@@ -90,10 +93,23 @@ const POR_PAGINA = 10;
                 <td class="text-right font-medium tabular-nums">{{ importe(c.total) }}</td>
               }
               <td class="whitespace-nowrap">{{ c.actualizadoEn | date: 'dd/MM/yyyy' }}</td>
+              @if (editable) {
+                <td class="w-12 py-0! text-right">
+                  @if (c.estado === 'APROBADA') {
+                    <mat-icon class="mr-1 align-middle text-tenue!" title="Aprobada: no se puede eliminar" aria-hidden="true"
+                      >lock</mat-icon
+                    >
+                  } @else {
+                    <button mat-icon-button [attr.aria-label]="'Eliminar ' + c.numero" (click)="eliminar(c)">
+                      <mat-icon>delete</mat-icon>
+                    </button>
+                  }
+                </td>
+              }
             </tr>
           } @empty {
             <tr>
-              <td [attr.colspan]="conMargenes ? 6 : 5" class="text-tenue">
+              <td [attr.colspan]="5 + +conMargenes + +editable" class="text-tenue">
                 {{
                   cargando()
                     ? 'Cargando…'
@@ -171,6 +187,19 @@ export class Cotizaciones {
     } finally {
       this.cargando.set(false);
     }
+  }
+
+  protected async eliminar(c: CotizacionResumen) {
+    if (!confirm(`¿Eliminar ${c.numero}, ${c.proyecto.nombre}? No se puede deshacer.`)) return;
+    try {
+      await this.api.enviar('DELETE', `cotizaciones/${c.id}?version=${c.version}`);
+      this.api.avisar(`${c.numero} eliminada`);
+    } catch (e) {
+      this.api.avisarError(e);
+    }
+    const pagina = this.pagina();
+    await this.cargar();
+    this.pagina.set(Math.max(0, Math.min(pagina, this.paginas() - 1)));
   }
 
   protected nueva() {

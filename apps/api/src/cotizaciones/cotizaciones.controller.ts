@@ -112,6 +112,17 @@ export class CotizacionesController {
     return this.servicio.duplicar(s, id);
   }
 
+  @Delete(':id')
+  @HttpCode(204)
+  @Requiere('cotizaciones.ver', 'cotizaciones.editar')
+  eliminar(
+    @Sesion() s: SesionActiva,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('version', ParseIntPipe) version: number,
+  ) {
+    return this.servicio.eliminar(s, id, version);
+  }
+
   @Post(':id/partidas')
   @Requiere('cotizaciones.ver', 'cotizaciones.editar')
   agregar(

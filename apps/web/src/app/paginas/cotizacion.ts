@@ -121,6 +121,7 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
               <button mat-menu-item (click)="cambiarEstado()">
                 {{ c.estado === 'ANULADA' ? 'Reactivar' : 'Anular' }}
               </button>
+              <button mat-menu-item [disabled]="ocupado()" (click)="eliminar()">Eliminar</button>
             }
           </mat-menu>
         }
@@ -1013,6 +1014,22 @@ export class CotizacionPagina implements ConCambios {
       this.api.avisar(`Se creó ${c.numero}`);
     } catch (e) {
       this.api.avisarError(e);
+    }
+  }
+
+  protected async eliminar() {
+    const c = this.borrador()!;
+    if (!confirm(`¿Eliminar ${c.numero}, ${c.proyecto.nombre}? No se puede deshacer.`)) return;
+    this.ocupado.set(true);
+    try {
+      await this.api.enviar('DELETE', `cotizaciones/${c.id}?version=${c.version}`);
+      this.sucio.set(false);
+      await this.router.navigate(['/cotizaciones']);
+      this.api.avisar(`${c.numero} eliminada`);
+    } catch (e) {
+      this.api.avisarError(e);
+    } finally {
+      this.ocupado.set(false);
     }
   }
 

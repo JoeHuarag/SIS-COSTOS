@@ -115,6 +115,8 @@ Cada borrador muestra arriba su avance: *Partidas*, *Metrado*, *Precios y totale
 3. Escriba encima del metrado o del precio para reemplazarlos. Queda la marca *manual*: púlsela, o borre la celda, para volver al valor calculado.
 4. Ajuste gastos generales, utilidad, descuento e IGV en *Totales* y pulse *Guardar*.
 
+Para eliminar una cotización, use el icono de su fila o *Eliminar* en el menú de tres puntos. No se puede deshacer. Si solo quiere descartarla y conservarla, use *Anular*. Las aprobadas no se eliminan. Si elimina la última, su número se vuelve a usar.
+
 | Regla | Detalle |
 |---|---|
 | Precios | Se copian del catálogo al crear la cotización. No cambian hasta usar *Actualizar precios del catálogo*, que muestra el efecto antes de aceptar |
@@ -187,7 +189,7 @@ Pulse *Corregir a mano*. En fotos y escaneos, que no traen líneas, este es el �
 
 Para acercar, use los botones o Ctrl y la rueda del mouse. Para corregir un contorno, elija *Mover*, púlselo y arrastre sus puntos.
 
-Los planos quedan en *Planos*. Si corrige uno ya cotizado, la cotización avisa que difiere y ofrece *Traer del plano*: nada cambia solo y se conserva lo escrito a mano. En un plano cargado antes, pulse *Leer del plano* en la tabla de cantidades. Un plano usado en una cotización no se puede eliminar.
+Los planos quedan en *Planos*. Si corrige uno ya cotizado, la cotización avisa que difiere y ofrece *Traer del plano*: nada cambia solo y se conserva lo escrito a mano. En un plano cargado antes, pulse *Leer del plano* en la tabla de cantidades. Para eliminar un plano, use el icono de su fila: los borradores que lo usaban conservan sus áreas y metrados. Un plano usado en una cotización aprobada no se puede eliminar.
 
 Una foto tomada de lado deforma las medidas: use el PDF o un escaneo.
 

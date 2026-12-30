@@ -1,3 +1,4 @@
+import type { EstadoCotizacion } from './cotizacion';
 import type { Cantidad, ClaseCantidad, Escala, Medida } from '@construct-cost/motor-calculo';
 
 export interface PlanoResumen {
@@ -11,7 +12,7 @@ export interface PlanoResumen {
   proyecto: { id: string; nombre: string; cliente: { nombre: string } };
   areas: string[];
   pendientes: string[];
-  cotizaciones: { id: string; numero: string }[];
+  cotizaciones: { id: string; numero: string; estado: EstadoCotizacion }[];
 }
 export interface Plano extends PlanoResumen {
   escalas: Escala[];

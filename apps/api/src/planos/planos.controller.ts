@@ -116,7 +116,7 @@ export class GuardarPlanoDto {
 
 const DETALLE = {
   proyecto: { select: { id: true, nombre: true, cliente: { select: { nombre: true } } } },
-  cotizaciones: { select: { id: true, anio: true, correlativo: true, revision: true }, orderBy: { creadoEn: 'asc' } },
+  cotizaciones: { select: { id: true, anio: true, correlativo: true, revision: true, estado: true }, orderBy: { creadoEn: 'asc' } },
 } satisfies Prisma.PlanoInclude;
 
 const presentar = ({
@@ -130,6 +130,7 @@ const presentar = ({
   cotizaciones: cotizaciones.map((c) => ({
     id: c.id,
     numero: numero(c),
+    estado: c.estado,
   })),
 });
 
@@ -222,8 +223,13 @@ export class PlanosServicio {
   async eliminar(s: SesionActiva, id: string) {
     await this.bd.con(s, async (tx) => {
       const { nombre, cotizaciones } = await this.obtener(tx, id);
-      if (cotizaciones.length)
-        throw new ConflictException(`No se puede eliminar: lo usa ${cotizaciones.map((c) => c.numero).join(', ')}`);
+      const aprobadas = cotizaciones.filter((c) => c.estado === 'APROBADA');
+      if (aprobadas.length)
+        throw new ConflictException(
+          `No se puede eliminar: lo usa ${aprobadas.map((c) => c.numero).join(', ')}, ya aprobada`,
+        );
+      // Los borradores conservan las áreas y metrados que ya tomaron.
+      await tx.cotizacion.updateMany({ where: { planoId: id }, data: { planoId: null } });
       await tx.plano.delete({ where: { id } });
       await auditar(tx, s, { accion: 'plano.eliminar', entidad: 'plano', entidadId: id, anterior: { nombre } });
     });

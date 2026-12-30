@@ -764,6 +764,7 @@ describe('cotizaciones', () => {
       ['PUT', '/estado', { ...v, estado: 'ANULADA' }],
       ['POST', '/aprobar', { ...v, aceptaSimulados: true }],
       ['POST', '/actualizacion', v],
+      ['DELETE', `?version=${a.version}`, undefined],
       ['POST', '/partidas', { ...v, nombre: 'Partida extra', seccionId: a.secciones[0]!.id, unidad: 'und', metrado: '1', precio: '1' }],
     ] as const)
       expect((await admin.api(metodo, ruta + sub, datos)).status, sub).toBe(409);
@@ -772,6 +773,7 @@ describe('cotizaciones', () => {
         `UPDATE cotizacion SET total = 1 WHERE id = '${c.id}'`,
         `UPDATE cotizacion SET estado = 'BORRADOR', aprobado_por = NULL, aprobado_en = NULL, emision = NULL WHERE id = '${c.id}'`,
         `UPDATE cotizacion_partida SET precio_manual = 1 WHERE cotizacion_id = '${c.id}'`,
+        `DELETE FROM cotizacion WHERE id = '${c.id}'`,
         `DELETE FROM cotizacion_partida WHERE cotizacion_id = '${c.id}'`,
         `UPDATE cotizacion_seccion SET incluida = false WHERE cotizacion_id = '${c.id}'`,
       ])
@@ -863,12 +865,25 @@ describe('cotizaciones', () => {
     expect(c.calculo.total).toBe('547432.82');
     r = await admin.api('POST', `cotizaciones/${c.id}/duplicar`);
     expect(r.status).toBe(201);
-    expect((await admin.api('DELETE', `planos/${p.id}`)).status).toBe(409);
+    const copia = (await r.json()) as Cotizacion & { plano: P | null };
 
     const { navegador: consulta } = await crearUsuario(rol('consulta').id, 'consulta-plano');
     expect((await consulta.api('GET', `planos/${p.id}/archivo`)).status).toBe(200);
     expect((await subir('%PDF-', 'a.pdf', consulta)).status).toBe(403);
     expect((await consulta.api('DELETE', `planos/${p.id}`)).status).toBe(403);
+    expect((await consulta.api('DELETE', `cotizaciones/${copia.id}?version=${copia.version}`)).status).toBe(403);
+    // Una cotización se elimina con todo su detalle, salvo que haya cambiado mientras tanto.
+    expect((await admin.api('DELETE', `cotizaciones/${copia.id}?version=${copia.version + 1}`)).status).toBe(409);
+    expect((await admin.api('GET', `cotizaciones/${copia.id}`)).status).toBe(200);
+    expect((await admin.api('DELETE', `cotizaciones/${copia.id}?version=${copia.version}`)).status).toBe(204);
+    expect((await admin.api('GET', `cotizaciones/${copia.id}`)).status).toBe(404);
+    // Al eliminar el plano, el borrador conserva sus importes.
+    expect((await admin.api('DELETE', `planos/${p.id}`)).status).toBe(204);
+    expect(await admin.json<Cotizacion>(`cotizaciones/${c.id}`)).toMatchObject({
+      plano: null,
+      areas: c.areas,
+      calculo: { total: '547432.82' },
+    });
     const { navegador: inspector } = await crearUsuario(rol('inspector').id, 'inspector-plano');
     expect((await inspector.api('GET', `planos/${p.id}/archivo`)).status).toBe(403);
 
