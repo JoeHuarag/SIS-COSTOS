@@ -132,6 +132,38 @@ export function paraCalcular(c: Cotizacion): DatosCotizacion {
   return { areas: c.areas, secciones: c.secciones, partidas: c.partidas, tasas, descuentoModo, descuento };
 }
 
+export interface PasoCotizacion {
+  clave: 'partidas' | 'metrado' | 'totales' | 'aprobar';
+  nombre: string;
+  detalle: string;
+  listo: boolean;
+}
+/** Avance de un borrador. Exige lo mismo que el servidor para aprobar. */
+export function avance(c: Cotizacion, r: ResultadoCotizacion): PasoCotizacion[] {
+  const { sinMetrado, sinPrecio, incompletas } = revisarCotizacion(paraCalcular(c), r);
+  const n = c.partidas.filter((p) => r.partidas[p.id]!.activa).length;
+  const precios = sinPrecio.length + incompletas.length;
+  const medido = n > 0 && !sinMetrado.length;
+  const conTotal = medido && !precios && Number(r.total) > 0;
+  const faltan = (k: number) => (k === 1 ? 'Falta 1' : `Faltan ${k}`);
+  return [
+    { clave: 'partidas', nombre: 'Partidas', listo: n > 0, detalle: n ? `${n} en la cotización` : 'Agregue la primera' },
+    {
+      clave: 'metrado',
+      nombre: 'Metrado',
+      listo: medido,
+      detalle: !n ? 'Pendiente' : sinMetrado.length ? `${faltan(sinMetrado.length)} por llenar` : 'Completo',
+    },
+    {
+      clave: 'totales',
+      nombre: 'Precios y totales',
+      listo: conTotal,
+      detalle: !n ? 'Pendiente' : precios ? `${faltan(precios)} por cotizar` : conTotal ? 'Revise gastos y utilidad' : 'Pendiente',
+    },
+    { clave: 'aprobar', nombre: 'Aprobar', listo: false, detalle: conTotal ? 'Lista para aprobar' : 'Pendiente' },
+  ];
+}
+
 /** Lo que conviene revisar antes de entregar el precio. */
 export function advertencias(c: Cotizacion, r: ResultadoCotizacion): string[] {
   const activas = c.partidas.filter((p) => r.partidas[p.id]!.activa);

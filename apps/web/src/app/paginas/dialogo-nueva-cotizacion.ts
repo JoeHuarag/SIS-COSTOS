@@ -34,13 +34,13 @@ import { abrirDialogo, DialogoProyecto } from './dialogos-comercial';
       <mat-dialog-content class="grid! gap-y-1 pt-2!">
         <mat-button-toggle-group
           class="mb-4 justify-self-start"
-          aria-label="Cómo se obtienen las áreas"
+          aria-label="Con plano o sin plano"
           hideSingleSelectionIndicator
           [value]="conPlano()"
           (change)="conPlano.set($event.value); error.set('')"
         >
-          <mat-button-toggle [value]="false">Escribir pisos y metros</mat-button-toggle>
-          <mat-button-toggle [value]="true">Cargar plano</mat-button-toggle>
+          <mat-button-toggle [value]="false">Sin plano</mat-button-toggle>
+          <mat-button-toggle [value]="true">Con plano</mat-button-toggle>
         </mat-button-toggle-group>
         <div class="flex items-start gap-2">
           <mat-form-field class="flex-1">

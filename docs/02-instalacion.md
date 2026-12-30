@@ -87,12 +87,16 @@ El rendimiento se calcula solo: rendimiento = cuadrilla × jornada ÷ horas-homb
 
 ## Cotizaciones
 
-1. En *Cotizaciones*, pulse *Nueva cotización*. Desde ahí también puede crear el proyecto y el cliente.
-2. Elija *Escribir pisos y metros* o *Cargar plano* (vea la sección siguiente) y el tipo de cotización:
+El menú *Trabajo* sigue el orden de una cotización: *Proyectos*, *Planos*, *APU* y *Cotizaciones*. Lo que se toca de vez en cuando está en *Configuración*.
+
+1. En *Inicio*, pulse *Cotizar con plano* o *Cotizar sin plano*. Desde ahí también puede crear el proyecto y el cliente. *Nueva cotización*, en *Cotizaciones*, abre lo mismo.
+2. Con plano, vea la sección siguiente. Sin plano, elija el tipo de cotización:
    - **Por actividades:** empieza vacía y lleva solo lo que agregue. El área es opcional.
    - **Vivienda completa:** trae todas las partidas de una casa con el metrado estimado.
 
-La lista muestra las 10 cotizaciones más recientes. Con *Anteriores* ve las demás; la búsqueda revisa todas.
+Cada borrador muestra arriba su avance: *Partidas*, *Metrado*, *Precios y totales* y *Aprobar*. Pulse un paso para ir a lo que falta.
+
+*Inicio* muestra las 5 últimas cotizaciones y los planos que aún no tienen una. La lista de *Cotizaciones* muestra las 10 cotizaciones más recientes. Con *Anteriores* ve las demás; la búsqueda revisa todas.
 
 ### Por actividades
 

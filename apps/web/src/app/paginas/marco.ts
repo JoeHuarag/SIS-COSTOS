@@ -12,25 +12,21 @@ import { Tema } from '../nucleo/tema';
 
 const MENU = [
   { grupo: '', enlaces: [{ ruta: '/', icono: 'home', nombre: 'Inicio', permiso: null }] },
+  // En el orden en que se hace una cotización.
   {
-    grupo: 'Comercial',
+    grupo: 'Trabajo',
     enlaces: [
-      { ruta: '/cotizaciones', icono: 'request_quote', nombre: 'Cotizaciones', permiso: 'cotizaciones.ver' },
-      { ruta: '/planos', icono: 'architecture', nombre: 'Planos', permiso: 'cotizaciones.ver' },
       { ruta: '/proyectos', icono: 'apartment', nombre: 'Proyectos', permiso: 'comercial.ver' },
-      { ruta: '/clientes', icono: 'handshake', nombre: 'Clientes', permiso: 'comercial.ver' },
-    ],
-  },
-  {
-    grupo: 'Catálogo',
-    enlaces: [
+      { ruta: '/planos', icono: 'architecture', nombre: 'Planos', permiso: 'cotizaciones.ver' },
       { ruta: '/partidas', icono: 'list_alt', nombre: 'Análisis de precios unitarios (APU)', permiso: 'catalogo.ver' },
-      { ruta: '/insumos', icono: 'inventory_2', nombre: 'Insumos', permiso: 'precios.ver' },
+      { ruta: '/cotizaciones', icono: 'request_quote', nombre: 'Cotizaciones', permiso: 'cotizaciones.ver' },
     ],
   },
   {
-    grupo: 'Administración',
+    grupo: 'Configuración',
     enlaces: [
+      { ruta: '/clientes', icono: 'handshake', nombre: 'Clientes', permiso: 'comercial.ver' },
+      { ruta: '/insumos', icono: 'inventory_2', nombre: 'Insumos y precios', permiso: 'precios.ver' },
       { ruta: '/empresa', icono: 'business', nombre: 'Empresa', permiso: 'empresa.ver' },
       { ruta: '/usuarios', icono: 'group', nombre: 'Usuarios', permiso: 'usuarios.ver' },
       { ruta: '/roles', icono: 'admin_panel_settings', nombre: 'Roles', permiso: 'roles.ver' },

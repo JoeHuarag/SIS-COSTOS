@@ -15,12 +15,14 @@ import { Api, Sesion } from '../nucleo/api';
 import { importe, NOMBRE_TIPO, normalizarDecimal } from '../nucleo/catalogo';
 import {
   advertencias,
+  avance,
   type Cotizacion,
   type Margenes,
   NOMBRE_ESTADO,
   NOMBRE_OBRA,
   paraCalcular,
   type PartidaCotizada,
+  type PasoCotizacion,
 } from '../nucleo/cotizacion';
 import type { ConCambios } from '../nucleo/guardias';
 import { abrirDialogo } from './dialogos-comercial';
@@ -124,6 +126,33 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
         }
       </div>
 
+      @if (editable()) {
+        <ol class="panel mt-5 grid grid-cols-2 lg:grid-cols-4" aria-label="Avance de la cotización">
+          @for (p of pasos(); track p.clave) {
+            <li>
+              <button
+                class="flex size-full cursor-pointer items-start gap-3 rounded-lg px-4 py-3 text-left hover:bg-acento/5 disabled:cursor-default"
+                [class.bg-acento/10]="p === actual()"
+                [attr.aria-current]="p === actual() ? 'step' : null"
+                [disabled]="ocupado() || (p.clave === 'aprobar' && (p !== actual() || !puedeAprobar || !c.margenes))"
+                (click)="irA(p.clave)"
+              >
+                <mat-icon
+                  class="shrink-0"
+                  [class]="p.listo ? 'text-activo!' : p === actual() ? 'text-acento!' : 'text-tenue!'"
+                  aria-hidden="true"
+                  >{{ p.listo ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon
+                >
+                <span>
+                  <span class="block font-medium">{{ $index + 1 }}. {{ p.nombre }}</span>
+                  <span [class]="p === actual() ? 'text-texto' : 'text-tenue'">{{ p.detalle }}</span>
+                </span>
+              </button>
+            </li>
+          }
+        </ol>
+      }
+
       <section class="panel mt-5 p-5" aria-label="Datos de la obra">
         <div class="grid gap-x-4 gap-y-1 md:grid-cols-6">
           <mat-form-field class="md:col-span-1">
@@ -225,7 +254,7 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
       }
 
       <div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h2 class="flex-1 text-lg font-semibold">Presupuesto</h2>
+        <h2 id="t-presupuesto" class="flex-1 text-lg font-semibold">Presupuesto</h2>
         @if (!c.porActividades) {
           <mat-checkbox [ngModel]="todas()" (ngModelChange)="todas.set($event)">
             Mostrar partidas no incluidas ({{ apagadas() }})
@@ -332,6 +361,7 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
                       }
                       <input
                         class="celda metrado w-28 text-right"
+                        [id]="'metrado-' + p.id"
                         [class.border-aviso!]="x.activa && !+x.metrado"
                         inputmode="decimal"
                         [disabled]="!editable()"
@@ -359,6 +389,7 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
                       }
                       <input
                         class="celda precio w-24 text-right"
+                        [id]="'precio-' + p.id"
                         inputmode="decimal"
                         [disabled]="!editable()"
                         [attr.aria-label]="'Precio unitario de ' + p.nombre"
@@ -643,6 +674,11 @@ export class CotizacionPagina implements ConCambios {
     const c = this.borrador();
     return c?.estado === 'BORRADOR' ? advertencias(c, this.calculo()!) : [];
   });
+  protected readonly pasos = computed(() => {
+    const c = this.borrador();
+    return c ? avance(c, this.calculo()!) : [];
+  });
+  protected readonly actual = computed(() => this.pasos().find((p) => !p.listo));
   protected readonly apagadas = computed(
     () => this.borrador()?.partidas.filter((p) => !p.incluida).length ?? 0,
   );
@@ -772,6 +808,25 @@ export class CotizacionPagina implements ConCambios {
   protected escribirPrecio(p: PartidaCotizada, actual: string, valor: string) {
     const v = normalizarDecimal(valor);
     if (v !== (p.precioManual ?? actual)) this.cambiarPartida(p.id, { precioManual: v });
+  }
+
+  /** Lleva a lo primero que falta en ese paso. */
+  protected irA(paso: PasoCotizacion['clave']) {
+    if (paso === 'aprobar') return this.aprobar();
+    const c = this.borrador()!;
+    const { sinMetrado, sinPrecio, incompletas } = revisarCotizacion(paraCalcular(c), this.calculo()!);
+    if (paso === 'partidas' && this.actual()?.clave === 'partidas') return this.agregar();
+    const falta = paso === 'metrado' ? sinMetrado[0] : paso === 'totales' ? [...sinPrecio, ...incompletas][0] : undefined;
+    if (falta) this.cerradas.set([]);
+    // Espera a que se dibujen las filas que estaban contraídas.
+    setTimeout(() => {
+      const celda = document.querySelector<HTMLInputElement>(`[id="${paso === 'metrado' ? 'metrado' : 'precio'}-${falta}"]`);
+      const destino = celda || document.getElementById(paso === 'totales' ? (c.margenes ? 't-totales' : 't-rubros') : 't-presupuesto');
+      destino?.scrollIntoView({ block: 'center' });
+      celda?.focus({ preventScroll: true });
+      celda?.select();
+    });
+    return undefined;
   }
 
   /** Enter baja por la misma columna, como en Excel. */

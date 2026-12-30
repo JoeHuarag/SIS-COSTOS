@@ -1,6 +1,6 @@
 import { calcularCotizacion } from '@construct-cost/motor-calculo';
 import { describe, expect, it } from 'vitest';
-import { advertencias, type Cotizacion, paraCalcular, type PartidaCotizada } from './cotizacion';
+import { advertencias, avance, type Cotizacion, paraCalcular, type PartidaCotizada } from './cotizacion';
 
 const partida = (p: Partial<PartidaCotizada>): PartidaCotizada => ({
   id: 'p',
@@ -28,6 +28,26 @@ const revisar = (p: Partial<PartidaCotizada>, areas = ['100']) => {
   } as unknown as Cotizacion;
   return advertencias(c, calcularCotizacion(paraCalcular(c))).join(' ');
 };
+
+describe('avance', () => {
+  const pasos = (partidas: PartidaCotizada[]) => {
+    const c = {
+      areas: ['100'],
+      margenes: null,
+      secciones: [{ id: 's', padreId: null, incluida: true, codigo: '1', nombre: 'S' }],
+      partidas,
+    } as unknown as Cotizacion;
+    return avance(c, calcularCotizacion(paraCalcular(c))).map((p) => (p.listo ? 'listo' : p.detalle));
+  };
+  it('empieza por agregar partidas', () =>
+    expect(pasos([])).toEqual(['Agregue la primera', 'Pendiente', 'Pendiente', 'Pendiente']));
+  it('pide el metrado y el precio que faltan', () => {
+    expect(pasos([partida({ cantidadBase: '0' })])).toEqual(['listo', 'Falta 1 por llenar', 'Pendiente', 'Pendiente']);
+    expect(pasos([partida({ precioManual: '0' })])).toEqual(['listo', 'listo', 'Falta 1 por cotizar', 'Pendiente']);
+  });
+  it('completa queda lista para aprobar', () =>
+    expect(pasos([partida({})])).toEqual(['listo', 'listo', 'listo', 'Lista para aprobar']));
+});
 
 describe('advertencias', () => {
   it('no molesta cuando todo está bien', () => expect(revisar({})).toBe(''));
