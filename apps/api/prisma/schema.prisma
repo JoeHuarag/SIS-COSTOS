@@ -231,6 +231,8 @@ model Partida {
   /// Estimación por área: cantidad para una vivienda de 2 pisos de 95 m².
   metodo         MetodoMetrado?
   cantidadBase   Decimal?       @map("cantidad_base") @db.Decimal(14, 4)
+  /// Metrado del plano que le corresponde: PUERTAS, MURO_SOGA…
+  metradoPlano   String?        @map("metrado_plano") @db.VarChar(30)
   /// Entra encendida en las cotizaciones nuevas.
   sugerida       Boolean        @default(false)
   /// Partidas a las que sustituye en las cotizaciones nuevas, si no le falta ningún precio.
@@ -349,6 +351,9 @@ model Plano {
   /// Escala de cada página y contornos dibujados.
   escalas       Json          @default("[]")
   medidas       Json          @default("[]")
+  /// Puertas, muros, columnas… de cada contorno, leídos o escritos.
+  cantidades    Json          @default("[]")
+  alturaMuros   Decimal?      @map("altura_muros") @db.Decimal(5, 2)
   version       Int           @default(1)
   creadoPor     String        @map("creado_por") @db.VarChar(200)
   creadoEn      DateTime      @default(now()) @map("creado_en") @db.Timestamptz(3)
@@ -478,6 +483,9 @@ model CotizacionPartida {
   metodo         MetodoMetrado?
   cantidadBase   Decimal?          @map("cantidad_base") @db.Decimal(14, 4)
   metradoManual  Decimal?          @map("metrado_manual") @db.Decimal(14, 3)
+  /// Qué metrado del plano le corresponde y su valor. Sin valor: se estima por área.
+  origenPlano    String?           @map("origen_plano") @db.VarChar(30)
+  metradoPlano   Decimal?          @map("metrado_plano") @db.Decimal(14, 3)
   precioManual   Decimal?          @map("precio_manual") @db.Decimal(14, 2)
   /// APU copiado, con sus precios y su jornada.
   apu            Json?

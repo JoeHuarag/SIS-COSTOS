@@ -19,13 +19,23 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { Router, RouterLink } from '@angular/router';
 import { MatSelectModule } from '@angular/material/select';
-import { type Escala, type Medida, medir, type Punto, resumirPlano, type TipoMedida } from '@construct-cost/motor-calculo';
+import {
+  type Cantidad,
+  CLASES_CANTIDAD,
+  type Escala,
+  type Medida,
+  medir,
+  type Punto,
+  resumirCantidades,
+  resumirPlano,
+  type TipoMedida,
+} from '@construct-cost/motor-calculo';
 import { Api, Sesion } from '../nucleo/api';
 import { importe, normalizarDecimal } from '../nucleo/catalogo';
 import type { Cotizacion } from '../nucleo/cotizacion';
 import type { Iman } from '../nucleo/iman';
 import type { LecturaPlano } from '../nucleo/lectura-plano';
-import type { Plano } from '../nucleo/plano';
+import { esMuro, NOMBRE_CLASE, pideAlto, pideAncho, type Plano } from '../nucleo/plano';
 import type { PDFDocumentProxy } from '../nucleo/visor-pdf';
 
 type Herramienta = 'MOVER' | 'ESCALA' | TipoMedida;
@@ -218,6 +228,19 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
                       }
                     </g>
                   }
+                  @for (g of marcas(); track $index) {
+                    <g class="pointer-events-none" [attr.opacity]="g.activa ? 1 : 0.75">
+                      <circle
+                        [attr.cx]="g.punto[0]"
+                        [attr.cy]="g.punto[1]"
+                        [attr.r]="(g.activa ? 9 : 5) / zoom()"
+                        [attr.fill]="g.confirmada ? '#1b6e3c' : '#b25e00'"
+                        stroke="#fff"
+                        stroke-width="1.5"
+                        vector-effect="non-scaling-stroke"
+                      />
+                    </g>
+                  }
                   @if (escala() ?? sugerida(); as e) {
                     <line
                       [attr.x1]="e.a[0]"
@@ -384,7 +407,23 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
           </section>
 
           <section class="panel p-4">
-            <h2 class="font-semibold">3. Áreas por piso</h2>
+            <h2 class="font-semibold">3. Cantidades</h2>
+            @if (cantidades().length) {
+              <p class="mt-1 text-tenue">
+                {{ confirmadas() }} de {{ cantidades().length }} confirmadas. Los puntos del dibujo muestran dónde está
+                cada una.
+              </p>
+              @for (x of resumenCantidades().pendientes; track x) {
+                <p class="mt-2 text-aviso">{{ x }}</p>
+              }
+              <button mat-button class="mt-1" (click)="verCantidades()">Revisar cantidades</button>
+            } @else {
+              <p class="mt-1 text-tenue">Sin cantidades: el presupuesto se estima solo por área.</p>
+            }
+          </section>
+
+          <section class="panel p-4">
+            <h2 class="font-semibold">4. Áreas por piso</h2>
             @if (resumen().areas.length) {
               <dl class="mt-2">
                 @for (a of resumen().areas; track $index) {
@@ -409,7 +448,7 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
                 [disabled]="!!resumen().pendientes.length || ocupado()"
                 (click)="cotizar()"
               >
-                {{ p.cotizaciones.length ? 'Crear otra cotización' : 'Cotizar con estas áreas' }}
+                {{ p.cotizaciones.length ? 'Crear otra cotización' : 'Cotizar con este plano' }}
               </button>
             }
             @if (p.cotizaciones.length) {
@@ -423,9 +462,161 @@ const redondo = ([x, y]: Punto): Punto => [Math.round(x * 100) / 100, Math.round
           </section>
         </aside>
       </div>
+
+      @if (contornos().length) {
+        <section #tablaCantidades class="panel mt-4 scroll-mt-4" aria-label="Cantidades">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
+            <div class="min-w-60 flex-1">
+              <h2 class="font-semibold">Cantidades por piso</h2>
+              <p class="text-tenue">
+                Marque las que estén bien y corrija las demás. Lo que no aparezca aquí se estima por área.
+              </p>
+            </div>
+            <label class="flex items-center gap-2">
+              Altura de piso a techo
+              <input
+                class="celda w-20 text-right"
+                inputmode="decimal"
+                placeholder="m"
+                [disabled]="!editable"
+                [ngModel]="altura()"
+                (ngModelChange)="cambiarAltura($event)"
+              />
+              m
+            </label>
+            @if (editable && esPdf()) {
+              <button mat-button [disabled]="ocupado() || !!leyendo()" (click)="releerCantidades()">
+                <mat-icon>auto_fix_high</mat-icon>Leer del plano
+              </button>
+            }
+            @if (editable) {
+              <button mat-button (click)="agregarCantidad()"><mat-icon>add</mat-icon>Agregar</button>
+            }
+          </div>
+          <div class="overflow-x-auto">
+            <table class="tabla">
+              <thead>
+                <tr>
+                  <th>Confirmada</th>
+                  <th>Elemento</th>
+                  <th>Código</th>
+                  <th class="text-right">Por piso</th>
+                  <th class="text-right">Ancho (m)</th>
+                  <th class="text-right">Alto (m)</th>
+                  <th>Planta</th>
+                  <th class="text-right">Total</th>
+                  <th><span class="sr-only">Quitar</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (c of filas(); track c.id) {
+                  <tr [class.fila-activa]="c.id === resaltada()" (focusin)="resaltar(c)" (click)="resaltar(c)">
+                    <td>
+                      <mat-checkbox
+                        [aria-label]="'Confirmar ' + c.titulo"
+                        [disabled]="!editable"
+                        [ngModel]="c.confirmada"
+                        (ngModelChange)="cambiarCantidad(c.id, { confirmada: $event })"
+                      />
+                    </td>
+                    <td>
+                      <select
+                        class="celda w-full min-w-44"
+                        [attr.aria-label]="'Elemento ' + c.titulo"
+                        [disabled]="!editable"
+                        [ngModel]="c.clase"
+                        (ngModelChange)="cambiarCantidad(c.id, { clase: $event })"
+                      >
+                        @for (k of clases; track k) {
+                          <option [value]="k">{{ nombreClase[k] }}</option>
+                        }
+                      </select>
+                    </td>
+                    <td>
+                      <input
+                        class="celda w-20"
+                        maxlength="20"
+                        [attr.aria-label]="'Código de ' + c.titulo"
+                        [disabled]="!editable"
+                        [ngModel]="c.codigo"
+                        (ngModelChange)="cambiarCantidad(c.id, { codigo: $event })"
+                      />
+                    </td>
+                    <td class="text-right whitespace-nowrap">
+                      <input
+                        class="celda w-20 text-right"
+                        inputmode="decimal"
+                        [attr.aria-label]="'Cantidad por piso de ' + c.titulo"
+                        [disabled]="!editable"
+                        [ngModel]="c.cantidad"
+                        (ngModelChange)="cambiarCantidad(c.id, { cantidad: decimal($event) })"
+                      />
+                      <span class="inline-block w-7 text-left text-tenue">{{ c.unidad }}</span>
+                    </td>
+                    @for (k of lados; track k) {
+                      <td class="text-right">
+                        @if (k === 'ancho' ? pideAncho(c.clase) : pideAlto(c.clase)) {
+                          <input
+                            class="celda w-20 text-right"
+                            inputmode="decimal"
+                            [class.border-aviso!]="c.confirmada && !c[k] && c.clase !== 'PUERTA'"
+                            [attr.aria-label]="(k === 'ancho' ? 'Ancho de ' : 'Alto de ') + c.titulo"
+                            [title]="c.clase === 'COLUMNA' ? 'Lado de la columna' : ''"
+                            [disabled]="!editable"
+                            [ngModel]="c[k]"
+                            (ngModelChange)="cambiarLado(c.id, k, $event)"
+                          />
+                        }
+                      </td>
+                    }
+                    <td>
+                      @if (contornos().length > 1) {
+                        <select
+                          class="celda"
+                          [attr.aria-label]="'Planta de ' + c.titulo"
+                          [disabled]="!editable"
+                          [ngModel]="c.medidaId"
+                          (ngModelChange)="cambiarCantidad(c.id, { medidaId: $event })"
+                        >
+                          @for (m of contornos(); track m.id) {
+                            <option [value]="m.id">{{ m.nombre }}</option>
+                          }
+                        </select>
+                      } @else {
+                        {{ c.planta }}
+                      }
+                    </td>
+                    <td class="text-right whitespace-nowrap tabular-nums">{{ c.unidad === 'm' ? importe(c.total.toFixed(2)) : +c.total.toFixed(2) }} {{ c.unidad }}</td>
+                    <td>
+                      @if (editable) {
+                        <button mat-icon-button [attr.aria-label]="'Quitar ' + c.titulo" (click)="quitarCantidad(c.id)">
+                          <mat-icon>delete</mat-icon>
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="9" class="text-tenue">
+                      No hay cantidades. {{ esPdf() ? 'Léalas del plano o agréguelas a mano.' : 'Agréguelas a mano.' }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="p-4 text-tenue">
+            «Por piso» es lo que hay en una planta; «Total» lo multiplica por los pisos de su contorno. En los muros es
+            el largo sin puertas ni mamparas. En las columnas, ancho y alto son los dos lados.
+          </p>
+        </section>
+      }
     }
   `,
   styles: `
+    .fila-activa {
+      background: color-mix(in srgb, currentColor 7%, transparent);
+    }
     .lienzo ::ng-deep > * {
       display: block;
       width: 100%;
@@ -449,10 +640,19 @@ export class PlanoPagina implements OnDestroy {
   protected readonly ayuda = AYUDA;
   protected readonly color = COLOR;
   protected readonly importe = importe;
+  protected readonly clases = CLASES_CANTIDAD;
+  protected readonly nombreClase = NOMBRE_CLASE;
+  protected readonly pideAncho = pideAncho;
+  protected readonly pideAlto = pideAlto;
+  protected readonly decimal = normalizarDecimal;
+  protected readonly lados = ['ancho', 'alto'] as const;
 
   protected readonly plano = signal<Plano | null>(null);
   protected readonly escalas = signal<readonly Escala[]>([]);
   protected readonly medidas = signal<readonly Medida[]>([]);
+  protected readonly cantidades = signal<readonly Cantidad[]>([]);
+  protected readonly altura = signal('');
+  protected readonly resaltada = signal('');
   protected readonly sucio = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly problema = signal('');
@@ -479,6 +679,7 @@ export class PlanoPagina implements OnDestroy {
   protected readonly esPdf = signal(false);
 
   private readonly visor = viewChild<ElementRef<HTMLElement>>('visor');
+  private readonly tablaCantidades = viewChild<ElementRef<HTMLElement>>('tablaCantidades');
   private readonly lienzo = viewChild<ElementRef<HTMLElement>>('lienzo');
   private readonly dibujo = viewChild<ElementRef<SVGSVGElement>>('dibujo');
   private readonly metrosEntrada = viewChild<ElementRef<HTMLInputElement>>('metrosEntrada');
@@ -512,6 +713,36 @@ export class PlanoPagina implements OnDestroy {
   protected readonly total = computed(() =>
     this.resumen().areas.reduce((t, a) => t + Number(a), 0).toFixed(2),
   );
+  protected readonly contornos = computed(() => this.medidas().filter((m) => m.tipo === 'AREA'));
+  protected readonly filas = computed(() =>
+    this.cantidades().map((c) => {
+      const m = this.contornos().find((x) => x.id === c.medidaId);
+      return {
+        ...c,
+        titulo: `${NOMBRE_CLASE[c.clase].toLowerCase()} ${c.codigo}`.trim(),
+        unidad: esMuro(c.clase) ? 'm' : 'und',
+        planta: m?.nombre ?? '',
+        total: (Number(c.cantidad) || 0) * (m?.pisos.length ?? 0),
+      };
+    }),
+  );
+  protected readonly confirmadas = computed(() => this.cantidades().filter((c) => c.confirmada).length);
+  protected readonly resumenCantidades = computed(() =>
+    // Mientras se escribe, un número a medias no debe detener el cálculo.
+    this.resumen().pendientes.length || this.problemaCantidades()
+      ? { metrados: {}, pendientes: [] }
+      : resumirCantidades(this.cantidades(), this.medidas(), this.resumen().areas, this.altura() || null),
+  );
+  protected readonly marcas = computed(() => {
+    const visibles = new Set(this.contornos().filter((m) => m.pagina === this.pagina()).map((m) => m.id));
+    return this.herramienta() !== 'MOVER'
+      ? []
+      : this.cantidades()
+          .filter((c) => visibles.has(c.medidaId))
+          .flatMap((c) =>
+            c.lugares.map((punto) => ({ punto, confirmada: c.confirmada, activa: c.id === this.resaltada() })),
+          );
+  });
   protected readonly opcionesPiso = computed(() =>
     Array.from({ length: Math.min(60, Math.max(8, this.ultimoPiso() + 3)) }, (_, i) => i + 1),
   );
@@ -562,6 +793,8 @@ export class PlanoPagina implements OnDestroy {
     this.plano.set(p);
     this.escalas.set(p.escalas);
     this.medidas.set(p.medidas);
+    this.cantidades.set(p.cantidades);
+    this.altura.set(p.alturaMuros ?? '');
     this.sucio.set(false);
   }
 
@@ -604,7 +837,7 @@ export class PlanoPagina implements OnDestroy {
     this.usar('ESCALA');
   }
   protected leerDeNuevo() {
-    if (this.medidas().length && !confirm('Se reemplazarán los contornos y la escala actuales. ¿Continuar?')) return;
+    if (this.medidas().length && !confirm('Se reemplazarán la escala, los contornos y las cantidades. ¿Continuar?')) return;
     void this.leer();
   }
   /** Propone escala y contornos. Nada se guarda hasta que la persona lo confirma. */
@@ -625,7 +858,75 @@ export class PlanoPagina implements OnDestroy {
     this.manual.set(false);
     this.escalas.set(l.escalas);
     this.cambiarMedidas(l.medidas);
+    await this.leerCantidades([...l.escalas, ...l.sugeridas]);
     if (l.medidas[0]!.pagina !== this.pagina()) await this.irA(l.medidas[0]!.pagina);
+  }
+
+  private async leerCantidades(escalas: readonly Escala[]) {
+    try {
+      const { leerCantidadesDe } = await import('../nucleo/visor-pdf');
+      const { cantidades, avisos } = await leerCantidadesDe(this.pdf!, this.medidas(), escalas);
+      this.cantidades.set(cantidades);
+      this.sucio.set(true);
+      if (avisos.length) this.lectura.update((l) => l && { ...l, avisos: [...l.avisos, ...avisos] });
+      return avisos[0] ?? (cantidades.length ? '' : 'No se reconocieron elementos en este plano. Agréguelos a mano');
+    } catch {
+      return 'No se pudieron leer las cantidades. Agréguelas a mano';
+    }
+  }
+  protected async releerCantidades() {
+    if (this.cantidades().length && !confirm('Se reemplazarán las cantidades actuales por las que se lean del plano. ¿Continuar?'))
+      return;
+    if (!this.escalas().length) return this.api.avisar('Fije primero la escala');
+    this.ocupado.set(true);
+    const aviso = await this.leerCantidades(this.escalas());
+    this.ocupado.set(false);
+    if (aviso) this.api.avisar(aviso);
+  }
+
+  protected verCantidades() {
+    this.tablaCantidades()?.nativeElement.scrollIntoView({ behavior: 'smooth' });
+  }
+  protected resaltar(c: Cantidad) {
+    this.resaltada.set(c.id);
+  }
+  protected agregarCantidad() {
+    const nueva: Cantidad = {
+      id: crypto.randomUUID(),
+      medidaId: this.contornos()[0]!.id,
+      clase: 'PUERTA',
+      codigo: '',
+      cantidad: '1',
+      ancho: null,
+      alto: null,
+      confirmada: true,
+      lugares: [],
+    };
+    this.cantidades.update((l) => [...l, nueva]);
+    this.resaltada.set(nueva.id);
+    this.sucio.set(true);
+  }
+  protected cambiarCantidad(id: string, cambio: Partial<Cantidad>) {
+    this.cantidades.update((l) => l.map((c) => (c.id === id ? { ...c, ...cambio } : c)));
+    this.sucio.set(true);
+  }
+  protected cambiarLado(id: string, lado: 'ancho' | 'alto', valor: string) {
+    this.cambiarCantidad(id, { [lado]: normalizarDecimal(valor) || null });
+  }
+  protected quitarCantidad(id: string) {
+    this.cantidades.update((l) => l.filter((c) => c.id !== id));
+    this.sucio.set(true);
+  }
+  protected cambiarAltura(valor: string) {
+    this.altura.set(normalizarDecimal(valor));
+    this.sucio.set(true);
+  }
+  private problemaCantidades(): string {
+    const bien = (v: string | null, enteros: number) =>
+      !v || new RegExp(`^\\d{1,${enteros}}(\\.\\d{1,2})?$`).test(v);
+    if (!bien(this.altura(), 2) || Number(this.altura() || 1) === 0) return 'Revise la altura de piso a techo';
+    const c = this.cantidades().find((x) => !x.cantidad || !bien(x.cantidad, 5) || !bien(x.ancho, 3) || !bien(x.alto, 3));
+    return c ? `Revise los números de ${NOMBRE_CLASE[c.clase].toLowerCase()} ${c.codigo}`.trim() : '';
   }
 
   protected async irA(pagina: number) {
@@ -822,6 +1123,9 @@ export class PlanoPagina implements OnDestroy {
 
   private cambiarMedidas(m: readonly Medida[]) {
     this.medidas.set(m);
+    // Al quitar un contorno se van sus cantidades.
+    const quedan = new Set(m.filter((x) => x.tipo === 'AREA').map((x) => x.id));
+    this.cantidades.update((l) => l.filter((c) => quedan.has(c.medidaId)));
     this.sucio.set(true);
   }
   protected cambiarMedida(id: string, cambio: Partial<Medida>) {
@@ -841,6 +1145,11 @@ export class PlanoPagina implements OnDestroy {
       this.api.avisar('Escriba el nombre de cada medida');
       return false;
     }
+    const problema = this.problemaCantidades();
+    if (problema) {
+      this.api.avisar(problema);
+      return false;
+    }
     this.ocupado.set(true);
     try {
       this.mostrar(
@@ -849,6 +1158,8 @@ export class PlanoPagina implements OnDestroy {
           nombre: p.nombre,
           escalas: this.escalas(),
           medidas: this.medidas(),
+          cantidades: this.cantidades(),
+          alturaMuros: this.altura() || null,
         }),
       );
       this.api.avisar('Medidas guardadas');

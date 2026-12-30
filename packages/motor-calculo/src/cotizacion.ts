@@ -44,7 +44,9 @@ export interface PartidaCotizacion {
   unidad: string;
   metodo: MetodoMetrado | null;
   cantidadBase: string | null;
-  /** Reemplaza a la estimación por área. */
+  /** Medido en el plano: reemplaza a la estimación por área. */
+  metradoPlano?: string | null;
+  /** Escrito a mano: manda sobre los demás. */
   metradoManual: string | null;
   /** Reemplaza al precio del APU. */
   precioManual: string | null;
@@ -151,9 +153,9 @@ export function calcularCotizacion(d: DatosCotizacion): ResultadoCotizacion {
 
   for (const p of d.partidas) {
     const metrado =
-      p.metradoManual === null
+      p.metradoManual === null && (p.metradoPlano ?? null) === null
         ? estimarMetrado(p.metodo, p.cantidadBase, p.unidad, d.areas)
-        : decimal(p.metradoManual).toFixed(3);
+        : decimal(p.metradoManual ?? p.metradoPlano!).toFixed(3);
     const apu = p.precioManual === null && p.apu ? calcularApu(p.apu) : null;
     const precio = apu ? new Decimal(apu.precioUnitario) : decimal(p.precioManual).round(2);
     const incluida = p.incluida && activa(p.seccionId);

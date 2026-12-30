@@ -118,7 +118,30 @@ Al abrir un PDF con líneas, el sistema lo lee en su propia PC y propone la esca
 - La escala sale de las cotas, también si AutoCAD las exportó como trazos. Si no puede leerlas, propone la del rótulo y espera su confirmación: un PDF impreso a otro tamaño no respeta su rótulo.
 - El área incluye muros exteriores, balcones con parapeto y escalera. Los patios y ductos se restan a mano con *Vacío*.
 - El piso sale del título, por ejemplo «PLANTA TERCER Y CUARTO PISO». Los dibujos sin número de piso no se agregan.
-- No mide partidas como muros, puertas o acero: esas cantidades se estiman por área o se escriben en la cotización.
+
+### Cantidades
+
+Con el contorno listo, el sistema busca dentro de cada planta puertas, ventanas, mamparas, muros, columnas, inodoros, lavatorios y duchas. Los muestra en la tabla *Cantidades por piso*, debajo del plano, y marca cada uno en el dibujo: verde si está confirmado, naranja si falta confirmarlo.
+
+1. **Revise la lista.** Lo que se ve claro viene marcado. Lo dudoso viene sin marcar y no entra al presupuesto hasta que lo marque. Corrija, quite o agregue filas.
+2. **Escriba la altura de piso a techo.** Una planta no la trae y sin ella no se miden muros ni columnas.
+3. **Escriba el alto** de ventanas, mamparas y parapetos.
+4. Pulse *Cotizar con este plano*.
+
+| Se lee del plano | Se usa en |
+| --- | --- |
+| Puertas, inodoros, lavatorios y duchas | Sus partidas, por unidad |
+| Ventanas y mamparas | Sus partidas, en m² |
+| Muros | Muro de soga o de cabeza, tarrajeo, empastado y pintura interior |
+| Columnas | Concreto y encofrado de columnas |
+
+- Todo se multiplica por los pisos del contorno.
+- El largo de los muros no incluye puertas ni mamparas, y las ventanas se descuentan. No se agrega el tramo de muro sobre las puertas ni se descuenta de la pintura el enchape de los baños.
+- El acero, las vigas, la cimentación, los techos y los puntos de agua y luz no están en una planta de arquitectura: se siguen estimando por área.
+- En la cotización cada metrado dice de dónde sale: *del plano*, *estimado* o *manual*. Lo escrito a mano manda.
+- Si falta leer un piso, todo se estima por área hasta completarlo.
+- Un plano escaneado no se puede leer: agregue las filas a mano. En un plano sin capas o con muchas tramas se reconoce menos.
+- Para que una partida propia use una cantidad del plano, elíjala en la partida, en *Si el plano se lee, usa*.
 
 ### Corregir o marcar a mano
 
@@ -129,11 +152,11 @@ Pulse *Corregir a mano*. En fotos y escaneos, que no traen líneas, este es el �
 3. **Área:** pulse las esquinas del área techada de cada piso y cierre en el primer punto. Con la tecla Mayús la línea sale recta. Si varios pisos son iguales, dibuje uno y asígnele todos.
    En un PDF exportado de AutoCAD, el punto se pega a la esquina o al cruce de líneas más cercano, señalado con un cuadro rosado. Desmarque *Pegar a esquinas* para marcar libre. En fotos y escaneos no hay esquinas que detectar y se marca a pulso.
 4. **Vacío:** marque patios, ductos o vacíos que se restan.
-5. Pulse *Cotizar con estas áreas*.
+5. Pulse *Cotizar con este plano*.
 
 Para acercar, use los botones o Ctrl y la rueda del mouse. Para corregir un contorno, elija *Mover*, púlselo y arrastre sus puntos.
 
-Los planos quedan en *Planos*. Si corrige uno ya cotizado, la cotización avisa que difiere y ofrece *Usar áreas del plano*: nada cambia solo. Un plano usado en una cotización no se puede eliminar.
+Los planos quedan en *Planos*. Si corrige uno ya cotizado, la cotización avisa que difiere y ofrece *Traer del plano*: nada cambia solo y se conserva lo escrito a mano. En un plano cargado antes, pulse *Leer del plano* en la tabla de cantidades. Un plano usado en una cotización no se puede eliminar.
 
 Una foto tomada de lado deforma las medidas: use el PDF o un escaneo.
 

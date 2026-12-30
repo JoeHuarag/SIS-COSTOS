@@ -133,6 +133,17 @@ export class CotizacionesController {
     return this.servicio.quitar(s, id, partidaId, version);
   }
 
+  /** Vuelve a tomar las áreas y cantidades del plano. */
+  @Post(':id/plano')
+  @Requiere('cotizaciones.ver', 'cotizaciones.editar')
+  actualizarDesdePlano(
+    @Sesion() s: SesionActiva,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: VersionDto,
+  ) {
+    return this.servicio.actualizarDesdePlano(s, id, dto.version);
+  }
+
   /** Qué cambiaría al traer los precios y APU vigentes. No modifica nada. */
   @Get(':id/actualizacion')
   @Requiere('cotizaciones.ver', 'cotizaciones.editar')

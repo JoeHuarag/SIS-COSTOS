@@ -32,6 +32,8 @@ const NOMBRES: Record<string, string> = {
   lineas: 'APU',
   precioUnitario: 'Precio unitario',
   metodo: 'Estimación',
+  metradoPlano: 'Cantidad del plano',
+  metradosDelPlano: 'Metrados del plano',
   cantidadBase: 'Cantidad base',
   sugerida: 'Entra en cotizaciones nuevas',
   tipoDocumento: 'Tipo de documento',

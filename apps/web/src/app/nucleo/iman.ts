@@ -11,9 +11,13 @@ export type Codigos = Record<
   | 'beginAnnotation'
   | 'endAnnotation'
   | 'constructPath'
-  | 'endPath',
+  | 'endPath'
+  | 'beginMarkedContent'
+  | 'beginMarkedContentProps'
+  | 'endMarkedContent',
   number
 >;
+type Lista = { fnArray: ArrayLike<number>; argsArray: ArrayLike<unknown> };
 /** x1, y1, x2, y2 */
 export type Segmento = readonly [number, number, number, number];
 
@@ -31,17 +35,75 @@ const por = (a: Matriz, b: Matriz): Matriz => [
 ];
 
 /** Líneas rectas dibujadas en la página, en las mismas unidades que los contornos. */
-export function segmentosDe(
-  { fnArray, argsArray }: { fnArray: ArrayLike<number>; argsArray: ArrayLike<unknown> },
+export function segmentosDe(lista: Lista, op: Codigos, vista: Matriz, largoMinimo = LARGO_MINIMO): Segmento[] {
+  const segmentos: Segmento[] = [];
+  seguir(lista, op, vista, (d, m) => {
+    recorrer(d, m, segmentos, largoMinimo);
+    return segmentos.length < SEGMENTOS_MAXIMOS;
+  });
+  return segmentos;
+}
+
+/** Una línea dibujada de un solo golpe, con la capa de AutoCAD en la que está. */
+export interface Trazo {
+  capa: string;
+  puntos: Punto[];
+  /** Tiene arcos: el giro de una puerta o un aparato sanitario. */
+  curvo: boolean;
+}
+
+export function trazosDe(lista: Lista, op: Codigos, vista: Matriz, nombreCapa: (id: string) => string): Trazo[] {
+  const trazos: Trazo[] = [];
+  let puntos = 0;
+  seguir(lista, op, vista, (d, m, id) => {
+    const capa = id ? nombreCapa(id) : '';
+    let actual: Trazo | undefined;
+    const en = (i: number): Punto => [m[0]! * d[i]! + m[2]! * d[i + 1]! + m[4]!, m[1]! * d[i]! + m[3]! * d[i + 1]! + m[5]!];
+    const curva = (b: Punto, c: Punto, fin: Punto) => {
+      const a = actual!.puntos.at(-1)!;
+      for (const t of [0.25, 0.5, 0.75, 1]) {
+        const k = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3] as const;
+        const de = (e: 0 | 1) => k[0] * a[e] + k[1] * b[e] + k[2] * c[e] + k[3] * fin[e];
+        actual!.puntos.push([de(0), de(1)]);
+      }
+      actual!.curvo = true;
+    };
+    for (let i = 0; i < d.length; ) {
+      const tipo = d[i++];
+      if (tipo === 0) {
+        trazos.push((actual = { capa, puntos: [en(i)], curvo: false }));
+        i += 2;
+      } else if (!actual) return false;
+      else if (tipo === 1) {
+        actual.puntos.push(en(i));
+        i += 2;
+      } else if (tipo === 2) {
+        curva(en(i), en(i + 2), en(i + 4));
+        i += 6;
+      } else if (tipo === 3) {
+        curva(en(i), en(i + 2), en(i + 2));
+        i += 4;
+      } else if (tipo === 4) actual.puntos.push(actual.puntos[0]!);
+      else break;
+    }
+    puntos += d.length;
+    return puntos < SEGMENTOS_MAXIMOS * 3;
+  });
+  return trazos;
+}
+
+/** Recorre lo que se dibuja, con su posición y su capa, hasta que `cada` diga que basta. */
+function seguir(
+  { fnArray, argsArray }: Lista,
   op: Codigos,
   vista: Matriz,
-  largoMinimo = LARGO_MINIMO,
-): Segmento[] {
-  const lista: Segmento[] = [];
+  cada: (trazos: ArrayLike<number>, m: Matriz, capa: string) => boolean,
+) {
   const pila: Matriz[] = [];
+  const capas: string[] = [];
   let m = vista;
   let enNota = false;
-  for (let i = 0; i < fnArray.length && lista.length < SEGMENTOS_MAXIMOS; i++) {
+  for (let i = 0; i < fnArray.length; i++) {
     const args = argsArray[i] as unknown[] | null;
     switch (fnArray[i]) {
       case op.save:
@@ -64,14 +126,23 @@ export function segmentosDe(
       case op.endAnnotation:
         enNota = false;
         break;
+      case op.beginMarkedContent:
+        capas.push('');
+        break;
+      case op.beginMarkedContentProps:
+        capas.push((args?.[0] === 'OC' && (args[1] as { id?: string } | null)?.id) || '');
+        break;
+      case op.endMarkedContent:
+        capas.pop();
+        break;
       case op.constructPath: {
         const [pintar, [trazos]] = args as [number, [ArrayLike<number> | null]];
         // Sin pintar es solo un recorte: no se ve.
-        if (!enNota && pintar !== op.endPath && trazos?.length) recorrer(trazos, m, lista, largoMinimo);
+        if (!enNota && pintar !== op.endPath && trazos?.length)
+          if (!cada(trazos, m, capas.findLast((c) => c) ?? '')) return;
       }
     }
   }
-  return lista;
 }
 
 /** 0 mover, 1 línea, 2 curva, 3 curva simple, 4 cerrar. */

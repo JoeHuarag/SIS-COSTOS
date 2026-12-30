@@ -37,6 +37,7 @@ const ACCIONES: Record<string, string> = {
   'cotizacion.aprobar': 'Aprobó una cotización',
   'cotizacion.version': 'Creó una versión nueva de una cotización',
   'cotizacion.actualizar': 'Actualizó precios de una cotización',
+  'cotizacion.plano': 'Trajo las cantidades del plano a una cotización',
 };
 
 /** En una edición, de qué registro se trata. */

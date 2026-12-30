@@ -10,6 +10,7 @@ import {
   calcularCotizacion,
   type DatosCotizacion,
   revisarCotizacion,
+  type MetradoPlano,
   TASAS,
   type Tasa,
 } from '@construct-cost/motor-calculo';
@@ -23,7 +24,7 @@ import { type ApuCopiado, firmaApu, leerCatalogo } from './copia.js';
 import { armarDocumento, type Emision } from './documento.js';
 import { numero } from './numero.js';
 import { elegirPartidas } from './estimacion.js';
-import { resumenDe } from '../planos/resumen.js';
+import { cantidadesDe, resumenDe } from '../planos/resumen.js';
 import type {
   AgregarPartidaDto,
   AprobarDto,
@@ -43,7 +44,9 @@ const PROYECTO = {
 } as const;
 const DETALLE = {
   proyecto: PROYECTO,
-  plano: { select: { id: true, nombre: true, medidas: true, escalas: true } },
+  plano: {
+    select: { id: true, nombre: true, medidas: true, escalas: true, cantidades: true, alturaMuros: true },
+  },
   secciones: { orderBy: { orden: 'asc' } },
   partidas: { orderBy: { orden: 'asc' } },
 } satisfies Prisma.CotizacionInclude;
@@ -71,6 +74,7 @@ function datosDe(c: Completa): DatosCotizacion {
       unidad: p.unidad,
       metodo: p.metodo,
       cantidadBase: texto(p.cantidadBase),
+      metradoPlano: texto(p.metradoPlano),
       metradoManual: texto(p.metradoManual),
       precioManual: texto(p.precioManual),
       apu: p.apu as unknown as ApuCopiado | null,
@@ -116,7 +120,12 @@ export class CotizacionesServicio {
       creadoEn: c.creadoEn,
       actualizadoEn: c.actualizadoEn,
       proyecto: c.proyecto,
-      plano: c.plano && { id: c.plano.id, nombre: c.plano.nombre, ...resumenDe(c.plano) },
+      plano: c.plano && {
+        id: c.plano.id,
+        nombre: c.plano.nombre,
+        ...resumenDe(c.plano),
+        cantidades: cantidadesNuevas(c),
+      },
       areas: datos.areas,
       margenes: conMargenes(s)
         ? { ...datos.tasas, descuentoModo: datos.descuentoModo, descuento: datos.descuento }
@@ -281,7 +290,54 @@ export class CotizacionesServicio {
           this.copiar(s, id, seccionDe.get(p.especialidadId)!, p, orden, p.sugerida),
         ),
       });
+      if (dto.planoId) await this.medirConPlano(tx, s, id, true);
       return this.cerrar(tx, s, id, 'cotizacion.crear', null);
+    });
+  }
+
+  /**
+   * Trae las cantidades del plano a las partidas que las usan. Lo que el plano no
+   * mide queda estimado por área y lo escrito a mano no se toca.
+   */
+  private async medirConPlano(tx: Tx, s: SesionActiva, id: string, nueva: boolean) {
+    const c = await this.obtener(tx, id);
+    if (!c.plano) throw new BadRequestException('Esta cotización no viene de un plano');
+    const { metrados } = cantidadesDe(c.plano);
+    for (const p of c.partidas) {
+      const valor = (p.origenPlano && metrados[p.origenPlano as MetradoPlano]) || null;
+      // Lo que el plano mide en cero no se construye. Después, encenderlo o no es decisión de la persona.
+      const incluida = nueva && valor !== null && Number(valor) === 0 ? false : p.incluida;
+      if (valor !== texto(p.metradoPlano) || incluida !== p.incluida)
+        await tx.cotizacionPartida.update({ where: { id: p.id }, data: { metradoPlano: valor, incluida } });
+    }
+    for (const [clave, valor] of Object.entries(metrados)) {
+      if (Number(valor) === 0) continue;
+      const suyas = c.partidas.filter((p) => p.origenPlano === clave);
+      if (suyas.some((p) => p.incluida) || (suyas.length && !nueva)) continue;
+      if (suyas.length) {
+        await tx.cotizacionPartida.update({ where: { id: suyas[0]!.id }, data: { incluida: true } });
+        continue;
+      }
+      // El plano trae algo que la estimación por área no contempla, como las mamparas.
+      const [p] = await leerCatalogo(tx, { activo: true, metradoPlano: clave, especialidad: { activo: true } });
+      if (!p) continue;
+      const seccionId = await this.seccionPara(tx, s, c, p.especialidadId);
+      const orden = Math.max(-1, ...c.partidas.map((x) => x.orden)) + 1;
+      await tx.cotizacionPartida.create({
+        data: { ...this.copiar(s, id, seccionId, p, orden, true), metradoPlano: valor },
+      });
+    }
+  }
+
+  /** Trae las áreas y cantidades vigentes del plano. Conserva lo escrito a mano. */
+  actualizarDesdePlano(s: SesionActiva, id: string, version: number) {
+    return this.bd.con(s, async (tx) => {
+      const anterior = await this.abrir(tx, id, version);
+      const { areas, pendientes } = anterior.plano ? resumenDe(anterior.plano) : { areas: [], pendientes: [] };
+      if (pendientes.length) throw new BadRequestException(`Complete primero el plano. ${pendientes[0]}`);
+      if (areas.length) await tx.cotizacion.update({ where: { id }, data: { areas } });
+      await this.medirConPlano(tx, s, id, false);
+      return this.cerrar(tx, s, id, 'cotizacion.plano', anterior);
     });
   }
 
@@ -307,6 +363,7 @@ export class CotizacionesServicio {
       incluida,
       metodo: p.metodo,
       cantidadBase: p.cantidadBase,
+      origenPlano: p.metradoPlano,
       apu: json(p.apu),
     };
   }
@@ -635,6 +692,15 @@ export class CotizacionesServicio {
       return this.cerrar(tx, s, id, 'cotizacion.actualizar', anterior);
     });
   }
+}
+
+/** Si las partidas de un borrador no tienen lo último que se midió en el plano. */
+function cantidadesNuevas(c: Completa): boolean {
+  if (c.estado !== 'BORRADOR' || !c.plano) return false;
+  const { metrados } = cantidadesDe(c.plano);
+  return c.partidas.some(
+    (p) => p.origenPlano && Number(metrados[p.origenPlano as MetradoPlano] ?? -1) !== Number(p.metradoPlano ?? -1),
+  );
 }
 
 /** Para el historial: datos generales y solo las partidas que cambiaron. */

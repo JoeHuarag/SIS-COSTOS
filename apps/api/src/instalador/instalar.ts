@@ -12,6 +12,7 @@ import { ROL_ADMINISTRADOR, ROLES_INICIALES } from '../comun/permisos.js';
 import { PrismaClient } from '../generado/prisma/client.js';
 import { cargarCatalogo, cargarMetrados, sumarPermisos } from './catalogo.js';
 import { cargarMaestro, maestroPrimero } from './maestro.js';
+import { enlazarPlano } from './lectura-plano.js';
 import { ochoEspecialidades } from './ocho.js';
 import { reemplazarExcel } from './reemplazos.js';
 
@@ -122,6 +123,11 @@ try {
         await ochoEspecialidades(tx, EMPRESA_INICIAL);
         await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 8 } });
         console.log('Catálogo ordenado en ocho especialidades.');
+      }
+      if (versionDatos < 9) {
+        await enlazarPlano(tx);
+        await tx.empresa.update({ where: { id: EMPRESA_INICIAL }, data: { versionDatos: 9 } });
+        console.log('Partidas enlazadas con las cantidades del plano.');
       }
     },
     { timeout: 60_000 },

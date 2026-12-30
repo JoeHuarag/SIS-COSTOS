@@ -199,9 +199,11 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
               >
               @if (difiereDelPlano()) {
                 <span class="text-aviso">El plano mide {{ p.areas.join(', ') }} m²</span>
-                @if (editable()) {
-                  <button mat-button (click)="usarPlano()">Usar áreas del plano</button>
-                }
+              } @else if (p.cantidades) {
+                <span class="text-aviso">El plano tiene cantidades que esta cotización no usa todavía</span>
+              }
+              @if (editable() && (difiereDelPlano() || p.cantidades)) {
+                <button mat-button [disabled]="ocupado()" (click)="usarPlano()">Traer del plano</button>
               }
             </p>
           }
@@ -288,11 +290,13 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
                     <td>{{ p.unidad }}</td>
                     <td class="py-1! text-right whitespace-nowrap">
                       @if (p.metradoManual !== null) {
-                        @if (p.metodo && editable()) {
+                        @if ((p.metodo || p.metradoPlano) && editable()) {
                           <button
                             class="mr-1 cursor-pointer text-xs text-acento underline"
-                            title="Volver al estimado por área"
-                            [attr.aria-label]="'Volver al metrado estimado de ' + p.nombre"
+                            [title]="p.metradoPlano ? 'Volver al metrado del plano' : 'Volver al estimado por área'"
+                            [attr.aria-label]="
+                              'Volver al metrado ' + (p.metradoPlano ? 'del plano' : 'estimado') + ' de ' + p.nombre
+                            "
                             (click)="cambiarPartida(p.id, { metradoManual: null })"
                           >
                             manual
@@ -300,6 +304,10 @@ const TASA = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
                         } @else {
                           <span class="mr-1 text-xs text-tenue">manual</span>
                         }
+                      } @else if (p.metradoPlano) {
+                        <span class="mr-1 text-xs font-medium text-acento">del plano</span>
+                      } @else if (p.metodo) {
+                        <span class="mr-1 text-xs text-tenue">estimado</span>
                       }
                       <input
                         class="celda metrado w-28 text-right"
@@ -683,10 +691,14 @@ export class CotizacionPagina implements ConCambios {
     const { areas } = c.plano;
     return areas.length !== c.areas.length || areas.some((a, i) => Number(a) !== Number(c.areas[i]));
   });
-  protected usarPlano() {
-    const { areas } = this.borrador()!.plano!;
-    this.distintas.set(new Set(areas).size > 1);
-    this.cambiar({ areas });
+  /** El servidor trae áreas y cantidades. Lo escrito a mano se conserva. */
+  protected async usarPlano() {
+    if (!(await this.sinPendientes())) return;
+    const { id, version } = this.borrador()!;
+    await this.aplicar(
+      () => this.api.enviar('POST', `cotizaciones/${id}/plano`, { version }),
+      'Áreas y cantidades traídas del plano',
+    );
   }
 
   protected cambiarMargenes(m: Partial<Margenes>) {

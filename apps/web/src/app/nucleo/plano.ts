@@ -1,4 +1,4 @@
-import type { Escala, Medida } from '@construct-cost/motor-calculo';
+import type { Cantidad, ClaseCantidad, Escala, Medida } from '@construct-cost/motor-calculo';
 
 export interface PlanoResumen {
   id: string;
@@ -16,7 +16,26 @@ export interface PlanoResumen {
 export interface Plano extends PlanoResumen {
   escalas: Escala[];
   medidas: Medida[];
+  cantidades: Cantidad[];
+  alturaMuros: string | null;
 }
+
+export const NOMBRE_CLASE: Record<ClaseCantidad, string> = {
+  PUERTA: 'Puerta',
+  VENTANA: 'Ventana',
+  MAMPARA: 'Mampara',
+  MURO: 'Muro interior',
+  MURO_PERIMETRO: 'Muro del perímetro',
+  MURO_BAJO: 'Muro bajo o parapeto',
+  COLUMNA: 'Columna',
+  INODORO: 'Inodoro',
+  LAVATORIO: 'Lavatorio',
+  DUCHA: 'Ducha',
+};
+export const esMuro = (c: ClaseCantidad) => c.startsWith('MURO');
+/** Qué medidas pide cada elemento. */
+export const pideAncho = (c: ClaseCantidad) => !['INODORO', 'LAVATORIO', 'DUCHA'].includes(c);
+export const pideAlto = (c: ClaseCantidad) => ['VENTANA', 'MAMPARA', 'MURO_BAJO', 'COLUMNA'].includes(c);
 
 export const PLANOS_ADMITIDOS = '.pdf,.jpg,.jpeg,.png';
 const TAMANO_MAXIMO = 25 * 1024 * 1024;

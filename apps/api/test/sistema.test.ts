@@ -864,6 +864,83 @@ describe('cotizaciones', () => {
     expect((await admin.api('GET', `planos/${libre.id}`)).status).toBe(404);
   });
 
+  it('pasa al presupuesto las cantidades confirmadas del plano', async () => {
+    const r0 = await admin.pedir(`/api/v1/planos?${new URLSearchParams({ proyectoId, nombre: 'muros.pdf' })}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream', 'x-csrf-token': admin.csrf },
+      body: '%PDF-1.4',
+    });
+    const { id } = (await r0.json()) as { id: string };
+    const medidaId = crypto.randomUUID();
+    const cantidad = (clase: string, n: string, ancho: string | null = null, alto: string | null = null, confirmada = true) => ({
+      id: crypto.randomUUID(), medidaId, clase, codigo: '', cantidad: n, ancho, alto, confirmada, lugares: [[1, 2]],
+    });
+    const datos = {
+      version: 1,
+      nombre: 'muros.pdf',
+      escalas: [{ pagina: 1, a: [0, 0], b: [100, 0], metros: '5' }],
+      medidas: [{ id: medidaId, pagina: 1, tipo: 'AREA', nombre: 'Típico', pisos: [1, 2], puntos: [[0, 0], [200, 0], [200, 200], [0, 200]] }],
+      cantidades: [
+        cantidad('PUERTA', '5', '0.80'),
+        cantidad('PUERTA', '1', null, null, false),
+        cantidad('MURO', '20', '0.15'),
+        cantidad('MURO_PERIMETRO', '10', '0.15'),
+        cantidad('MAMPARA', '1', '2.00', '2.40'),
+      ],
+      alturaMuros: '2.50' as string | null,
+    };
+    for (const malo of [
+      { cantidades: [{ ...datos.cantidades[0], medidaId: crypto.randomUUID() }] },
+      { cantidades: [{ ...datos.cantidades[0], cantidad: '-1' }] },
+      { cantidades: [{ ...datos.cantidades[0], clase: 'TECHO' }] },
+      { alturaMuros: '0' },
+    ])
+      expect((await admin.api('PUT', `planos/${id}`, { ...datos, ...malo })).status, JSON.stringify(malo)).toBe(400);
+    expect((await admin.api('PUT', `planos/${id}`, datos)).status).toBe(200);
+
+    type Medida = Cotizacion & { plano: { cantidades: boolean } };
+    const areas = ['100.00', '100.00'];
+    let c = (await (await admin.api('POST', 'cotizaciones', { proyectoId, planoId: id, areas })).json()) as Medida;
+    const metrados = (x: Medida) =>
+      Object.fromEntries(
+        x.partidas
+          .filter((p) => (p as unknown as { metradoPlano: string | null }).metradoPlano !== null && p.incluida)
+          .map((p) => [p.nombre, x.calculo.partidas[p.id]!.metrado]),
+      );
+    const leidos = metrados(c);
+    const con = (parte: RegExp) => Object.entries(leidos).find(([n]) => parte.test(n))?.[1];
+    expect(con(/^Puerta/)).toBe('10.000');
+    expect(con(/^Muro .*soga/)).toBe('150.000');
+    expect(con(/^Tarrajeo.*/)).toBe('250.000');
+    // No se estima por área: entra porque está en el plano.
+    expect(con(/^Mampara/)).toBe('9.600');
+    expect(c.plano.cantidades).toBe(false);
+
+    // El plano cambia: la cotización lo avisa y lo trae sin tocar lo escrito a mano.
+    const puerta = c.partidas.find((p) => /^Puerta/.test(p.nombre) && p.incluida)!;
+    datos.cantidades[0]!.cantidad = '7';
+    datos.cantidades[2]!.cantidad = '30';
+    expect((await admin.api('PUT', `planos/${id}`, { ...datos, version: 2 })).status).toBe(200);
+    c = await admin.json<Medida>(`cotizaciones/${c.id}`);
+    expect(c.plano.cantidades).toBe(true);
+    expect(metrados(c)).toEqual(leidos);
+    const partidas = c.partidas.map((p) => ({
+      id: p.id, incluida: p.incluida, nombre: p.nombre, precioManual: p.precioManual, metradoManual: p.id === puerta.id ? '4' : p.metradoManual,
+    }));
+    c = (await (
+      await admin.api('PUT', `cotizaciones/${c.id}`, { version: c.version, areas, secciones: c.secciones.map(({ id: s, incluida }) => ({ id: s, incluida })), partidas })
+    ).json()) as Medida;
+    const r = await admin.api('POST', `cotizaciones/${c.id}/plano`, { version: c.version });
+    expect(r.status).toBe(201);
+    c = (await r.json()) as Medida;
+    expect(c.plano.cantidades).toBe(false);
+    expect(c.calculo.partidas[puerta.id]!.metrado).toBe('4.000');
+    expect(Object.entries(metrados(c)).find(([n]) => /^Muro .*soga/.test(n))?.[1]).toBe('200.000');
+
+    // Una cotización sin plano no tiene de dónde traerlas.
+    expect((await admin.api('POST', `cotizaciones/${base.id}/plano`, { version: base.version })).status).not.toBe(201);
+  });
+
   it('sin permiso de márgenes solo se ve el costo directo', async () => {
     const { navegador } = await crearUsuario(rol('supervisor').id, 'supervisor-cot');
     const c = await navegador.json<Cotizacion>(`cotizaciones/${base.id}`);

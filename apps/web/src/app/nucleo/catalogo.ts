@@ -1,4 +1,4 @@
-import type { MetodoMetrado, ModoLinea, ResultadoApu, TipoRecurso } from '@construct-cost/motor-calculo';
+import type { MetodoMetrado, MetradoPlano, ModoLinea, ResultadoApu, TipoRecurso } from '@construct-cost/motor-calculo';
 
 export interface Unidad {
   id: string;
@@ -62,6 +62,7 @@ export interface PartidaDetalle extends PartidaResumen {
   especificacion: string | null;
   rendimiento: string | null;
   metodo: MetodoMetrado | null;
+  metradoPlano: MetradoPlano | null;
   cantidadBase: string | null;
   sugerida: boolean;
   /** Solo al consultar una partida. */
@@ -84,6 +85,21 @@ export const NOMBRE_TIPO: Record<TipoRecurso, string> = {
   SUBCONTRATO: 'Subcontratos',
 };
 
+export const NOMBRE_METRADO_PLANO: Record<MetradoPlano, string> = {
+  PUERTAS: 'Puertas',
+  VENTANAS: 'Ventanas',
+  MAMPARAS: 'Mamparas',
+  MURO_SOGA: 'Muros de soga',
+  MURO_CABEZA: 'Muros de cabeza',
+  TARRAJEO_INTERIOR: 'Tarrajeo interior',
+  EMPASTADO: 'Empastado de muros y cielo raso',
+  PINTURA_INTERIOR: 'Pintura interior de muros',
+  CONCRETO_COLUMNAS: 'Concreto de columnas',
+  ENCOFRADO_COLUMNAS: 'Encofrado de columnas',
+  INODOROS: 'Inodoros',
+  LAVATORIOS: 'Lavatorios',
+  DUCHAS: 'Duchas',
+};
 export const NOMBRE_METODO: Record<MetodoMetrado, string> = {
   AREA_TOTAL: 'Área total',
   AREA_PLANTA: 'Área del primer piso',

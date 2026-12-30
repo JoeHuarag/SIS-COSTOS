@@ -98,7 +98,14 @@ export interface Cotizacion {
   creadoPor: string;
   proyecto: ProyectoCotizado;
   /** Plano del que salieron las áreas, con lo que mide ahora. */
-  plano: { id: string; nombre: string; areas: string[]; pendientes: string[] } | null;
+  plano: {
+    id: string;
+    nombre: string;
+    areas: string[];
+    pendientes: string[];
+    /** Tiene cantidades que esta cotización no usa todavía. */
+    cantidades: boolean;
+  } | null;
   areas: string[];
   margenes: Margenes | null;
   secciones: (SeccionCotizacion & { codigo: string; nombre: string })[];
@@ -129,7 +136,7 @@ export function advertencias(c: Cotizacion, r: ResultadoCotizacion): string[] {
       .slice(0, 4)
       .map((p) => p.nombre)
       .join(', ') + (l.length > 4 ? ` y ${l.length - 4} más` : '');
-  const estimadas = activas.filter((p) => p.metradoManual === null && p.metodo);
+  const estimadas = activas.filter((p) => p.metradoManual === null && !p.metradoPlano && p.metodo);
   const revision = revisarCotizacion(paraCalcular(c), r);
   const [sinMetrado, sinPrecio, incompletas, simuladas] = (
     ['sinMetrado', 'sinPrecio', 'incompletas', 'simuladas'] as const

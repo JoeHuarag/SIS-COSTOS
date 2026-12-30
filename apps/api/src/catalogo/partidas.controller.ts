@@ -15,9 +15,12 @@ import {
   calcularApu,
   faltaPrecio,
   METODOS_METRADO,
+  METRADOS_PLANO,
   type MetodoMetrado,
+  type MetradoPlano,
   MODOS_LINEA,
   type ModoLinea,
+  UNIDAD_METRADO,
 } from '@construct-cost/motor-calculo';
 import { Type } from 'class-transformer';
 import {
@@ -62,6 +65,7 @@ export class CrearPartidaDto {
   @IsOptional() @IsInt() @Min(1) @Max(8) horasJornada?: number | null;
   @IsOptional() @IsIn(METODOS_METRADO) metodo?: MetodoMetrado | null;
   @VacioANulo() @IsOptional() @EsDecimal(10, 4) cantidadBase?: string | null;
+  @IsOptional() @IsIn(METRADOS_PLANO) metradoPlano?: MetradoPlano | null;
   @IsOptional() @IsBoolean() sugerida?: boolean;
   @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => LineaDto)
   lineas: LineaDto[];
@@ -188,6 +192,9 @@ export class PartidasServicio {
     const unidad = await tx.unidad.findUnique({ where: { id: dto.unidadId } });
     if (!especialidad) throw new NotFoundException('La especialidad no existe');
     if (!unidad) throw new NotFoundException('La unidad no existe');
+    const pide = dto.metradoPlano && UNIDAD_METRADO[dto.metradoPlano];
+    if (pide && unidad.codigo !== pide && !(pide === 'und' && unidad.codigo === 'juego'))
+      throw new BadRequestException(`Esa cantidad del plano se mide en ${pide}, no en ${unidad.codigo}`);
     return especialidad;
   }
 
@@ -229,6 +236,7 @@ export class PartidasServicio {
       horasJornada: p.horasJornada ?? jornada,
       metodo: p.metodo,
       cantidadBase: p.cantidadBase,
+      metradoPlano: p.metradoPlano,
       sugerida: p.sugerida,
       activo: p.activo,
       precioUnitario: this.calcular(p, jornada).precioUnitario,

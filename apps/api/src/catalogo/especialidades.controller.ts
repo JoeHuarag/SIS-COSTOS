@@ -164,6 +164,7 @@ export class EspecialidadesServicio {
           horasJornada: p.horasJornada,
           metodo: p.metodo,
           cantidadBase: p.cantidadBase,
+          metradoPlano: p.metradoPlano,
           // Encender la copia y el original contaría dos veces el costo.
           sugerida: false,
           activo: p.activo,

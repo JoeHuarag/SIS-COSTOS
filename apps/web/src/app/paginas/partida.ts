@@ -4,8 +4,10 @@ import {
   calcularApu,
   decimal,
   METODOS_METRADO,
+  METRADOS_PLANO,
   redondear,
   type MetodoMetrado,
+  type MetradoPlano,
   type TipoRecurso,
 } from '@construct-cost/motor-calculo';
 import { MatAutocompleteModule, MatAutocompleteTrigger } from '@angular/material/autocomplete';
@@ -26,6 +28,7 @@ import {
   importe,
   type LineaPartida,
   NOMBRE_METODO,
+  NOMBRE_METRADO_PLANO,
   NOMBRE_TIPO,
   normalizarDecimal,
   type PartidaDetalle,
@@ -44,6 +47,7 @@ interface Borrador {
   rendimiento: string;
   jornada: string;
   metodo: MetodoMetrado | null;
+  metradoPlano: MetradoPlano | null;
   cantidadBase: string;
   sugerida: boolean;
   activo: boolean;
@@ -60,6 +64,7 @@ const VACIO: Borrador = {
   rendimiento: '',
   jornada: '8',
   metodo: null,
+  metradoPlano: null,
   cantidadBase: '',
   sugerida: false,
   activo: true,
@@ -256,6 +261,20 @@ const GRUPOS: { nombre: string; tipos: TipoRecurso[] }[] = [
             />
             <span matTextSuffix>&nbsp;{{ unidadActual() }}</span>
             <mat-hint>Para una vivienda de 2 pisos de 95 m²</mat-hint>
+          </mat-form-field>
+          <mat-form-field class="md:col-span-6">
+            <mat-label>Si el plano se lee, usa</mat-label>
+            <mat-select
+              name="metradoPlano"
+              [disabled]="!editable"
+              [ngModel]="b.metradoPlano"
+              (ngModelChange)="cambiar({ metradoPlano: $event })"
+            >
+              <mat-option [value]="null">Ninguna cantidad del plano</mat-option>
+              @for (m of metradosPlano; track m) {
+                <mat-option [value]="m">{{ nombreMetradoPlano[m] }}</mat-option>
+              }
+            </mat-select>
           </mat-form-field>
           <mat-slide-toggle
             class="mt-2 md:col-span-3"
@@ -522,6 +541,8 @@ export class PartidaPagina implements ConCambios {
   protected readonly nombreTipo = NOMBRE_TIPO;
   protected readonly metodos = METODOS_METRADO;
   protected readonly nombreMetodo = NOMBRE_METODO;
+  protected readonly metradosPlano = METRADOS_PLANO;
+  protected readonly nombreMetradoPlano = NOMBRE_METRADO_PLANO;
   protected readonly cuatroDecimales = cuatroDecimales;
   protected readonly sinTexto = () => '';
 
@@ -664,6 +685,7 @@ export class PartidaPagina implements ConCambios {
             rendimiento: p.rendimiento ?? '',
             jornada: p.horasJornada,
             metodo: p.metodo,
+            metradoPlano: p.metradoPlano,
             cantidadBase: p.cantidadBase ?? '',
             sugerida: p.sugerida,
             activo: p.activo,

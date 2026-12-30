@@ -1,5 +1,13 @@
-import { PISOS_MAXIMOS_PLANO, type Punto, TIPOS_MEDIDA, type TipoMedida } from '@construct-cost/motor-calculo';
 import {
+  CLASES_CANTIDAD,
+  type ClaseCantidad,
+  PISOS_MAXIMOS_PLANO,
+  type Punto,
+  TIPOS_MEDIDA,
+  type TipoMedida,
+} from '@construct-cost/motor-calculo';
+import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -23,14 +31,18 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
+  IsOptional,
   IsString,
   IsUUID,
   Length,
   Max,
+  MaxLength,
   Min,
   registerDecorator,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { randomUUID } from 'node:crypto';
@@ -44,7 +56,7 @@ import { EsDecimal, Recortar } from '../comun/dto.js';
 import { exigirVersion } from '../comun/errores-version.js';
 import type { Prisma } from '../generado/prisma/client.js';
 import { leerCuerpo, tipoDe } from './archivo.js';
-import { resumenDe } from './resumen.js';
+import { cantidadesDe, resumenDe } from './resumen.js';
 
 const esPunto = (v: unknown) =>
   Array.isArray(v) && v.length === 2 && v.every((x) => Number.isFinite(x) && Math.abs(x) < 1e6);
@@ -76,6 +88,17 @@ export class MedidaDto {
   pisos: number[];
   @IsArray() @ArrayMinSize(2) @ArrayMaxSize(300) @EsPunto(true) puntos: Punto[];
 }
+export class CantidadDto {
+  @IsUUID() id: string;
+  @IsUUID() medidaId: string;
+  @IsIn(CLASES_CANTIDAD) clase: ClaseCantidad;
+  @Recortar() @IsString() @MaxLength(20) codigo: string;
+  @EsDecimal(5, 2) cantidad: string;
+  @ValidateIf((o: CantidadDto) => o.ancho !== null) @EsDecimal(3, 2) ancho: string | null;
+  @ValidateIf((o: CantidadDto) => o.alto !== null) @EsDecimal(3, 2) alto: string | null;
+  @IsBoolean() confirmada: boolean;
+  @IsArray() @ArrayMaxSize(300) @EsPunto(true) lugares: Punto[];
+}
 export class GuardarPlanoDto {
   @IsInt() @Min(1) version: number;
   @Recortar() @IsString() @Length(1, 200) nombre: string;
@@ -85,6 +108,10 @@ export class GuardarPlanoDto {
   @IsArray() @ArrayMaxSize(200) @ArrayUnique((m: MedidaDto) => m?.id) @ValidateNested({ each: true })
   @Type(() => MedidaDto)
   medidas: MedidaDto[];
+  @IsOptional() @IsArray() @ArrayMaxSize(500) @ArrayUnique((c: CantidadDto) => c?.id) @ValidateNested({ each: true })
+  @Type(() => CantidadDto)
+  cantidades?: CantidadDto[];
+  @IsOptional() @EsDecimal(2, 2) alturaMuros?: string | null;
 }
 
 const DETALLE = {
@@ -99,6 +126,7 @@ const presentar = ({
 }: Prisma.PlanoGetPayload<{ include: typeof DETALLE }>) => ({
   ...p,
   ...resumenDe(p),
+  alturaMuros: p.alturaMuros?.toFixed() ?? null,
   cotizaciones: cotizaciones.map((c) => ({
     id: c.id,
     numero: numero(c),
@@ -119,7 +147,7 @@ export class PlanosServicio {
     const filas = await this.bd.con(s, (tx) =>
       tx.plano.findMany({ orderBy: { creadoEn: 'desc' }, include: DETALLE }),
     );
-    return filas.map(presentar).map(({ medidas: _, escalas: __, ...p }) => p);
+    return filas.map(presentar).map(({ medidas: _, escalas: __, cantidades: ___, ...p }) => p);
   }
 
   detalle(s: SesionActiva, id: string) {
@@ -153,18 +181,33 @@ export class PlanosServicio {
     });
   }
 
-  guardar(s: SesionActiva, id: string, { version, nombre, escalas, medidas }: GuardarPlanoDto) {
+  guardar(s: SesionActiva, id: string, dto: GuardarPlanoDto) {
+    const { version, nombre, escalas, medidas, cantidades, alturaMuros } = dto;
+    const contornos = new Set(medidas.filter((m) => m.tipo === 'AREA').map((m) => m.id));
+    if (cantidades?.some((c) => !contornos.has(c.medidaId)))
+      throw new BadRequestException('Una cantidad no pertenece a ningún contorno de este plano');
+    if (alturaMuros && !Number(alturaMuros)) throw new BadRequestException('La altura debe ser mayor que cero');
     return this.bd.con(s, async (tx) => {
       const anterior = await this.obtener(tx, id);
       const json = (v: object[]) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
       exigirVersion(
         await tx.plano.updateMany({
           where: { id, version },
-          data: { nombre, escalas: json(escalas), medidas: json(medidas), version: { increment: 1 } },
+          data: {
+            nombre,
+            escalas: json(escalas),
+            medidas: json(medidas),
+            ...(cantidades ? { cantidades: json(cantidades) } : {}),
+            ...(alturaMuros === undefined ? {} : { alturaMuros }),
+            version: { increment: 1 },
+          },
         }),
       );
       const nuevo = await this.obtener(tx, id);
-      const resumen = (p: typeof nuevo) => ({ nombre: p.nombre, areas: p.areas });
+      const resumen = (p: typeof nuevo) => ({ nombre: p.nombre, areas: p.areas, metradosDelPlano: Object.entries(cantidadesDe(p).metrados).map(
+          ([clave, valor]) => `${clave.toLowerCase().replace('_', ' ')}: ${valor}`,
+        ),
+      });
       await auditar(tx, s, {
         accion: 'plano.medir',
         entidad: 'plano',

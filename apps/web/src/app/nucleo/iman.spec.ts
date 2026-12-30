@@ -1,8 +1,11 @@
-import { type Codigos, Iman, segmentosDe } from './iman';
+import { type Codigos, Iman, segmentosDe, trazosDe } from './iman';
 
 const op: Codigos = {
   save: 1, restore: 2, transform: 3, paintFormXObjectBegin: 4, paintFormXObjectEnd: 5,
-  beginAnnotation: 6, endAnnotation: 7, constructPath: 8, endPath: 28,
+  beginAnnotation: 6, endAnnotation: 7, constructPath: 8, beginMarkedContent: 90,
+  beginMarkedContentProps: 91,
+  endMarkedContent: 92,
+  endPath: 28,
 };
 const lista = (...l: [number, unknown][]) => ({ fnArray: l.map((x) => x[0]), argsArray: l.map((x) => x[1]) });
 const trazo = (...d: number[]): [number, unknown] => [8, [20, [d], []]];
@@ -46,4 +49,17 @@ describe('Iman', () => {
     expect(iman.buscar([400, 200], 10)).toBeNull();
   });
   it('sin líneas está vacío', () => expect(new Iman([]).vacio).toBe(true));
+});
+
+describe('trazosDe', () => {
+  it('conserva la capa de cada trazo, también dentro de otras marcas', () => {
+    const trazo = [20, [new Float32Array([0, 0, 0, 1, 10, 0, 1, 10, 5, 4])], null];
+    const lista = {
+      fnArray: [op.beginMarkedContentProps, op.constructPath, op.beginMarkedContent, op.constructPath, op.endMarkedContent, op.endMarkedContent, op.constructPath],
+      argsArray: [['OC', { type: 'OCG', id: '7R' }], trazo, ['Span'], trazo, null, null, trazo],
+    };
+    const t = trazosDe(lista, op, [1, 0, 0, -1, 0, 100], (id) => (id === '7R' ? 'A-Puertas' : '?'));
+    expect(t.map((x) => x.capa)).toEqual(['A-Puertas', 'A-Puertas', '']);
+    expect(t[0]).toMatchObject({ curvo: false, puntos: [[0, 100], [10, 100], [10, 95], [0, 100]] });
+  });
 });
